@@ -1,0 +1,79 @@
+# 4wp-planner — Architecture
+
+Internal planning instrument. **Planning only — no automated actions.**
+
+## Domain model
+
+```
+4wp-planner
+├── Projects      Workspaces (4wp.dev, client, …)
+├── Plans         Time-bound planning periods (weekly / monthly / quarterly)
+├── Items         Atomic work units (article, release, social post, …)
+├── Calendars     External calendar integrations (Google, ICS export)
+└── Insights      Internal gap analysis and reminders
+```
+
+**Calendar (week / month)** is a **view** over Plans and Items — not a product module name.
+
+## Entity relationships
+
+```
+Project 1 ── * Plan 1 ── * Item *
+     │              │
+     └──── * Calendar connection (Google / ICS per project)
+```
+
+- **Project** — long-lived workspace.
+- **Plan** — scoped planning window inside a project (`start_date` → `end_date`, period type).
+- **Item** — belongs to a **Project** (required) and optionally a **Plan**.
+- **Calendar** — integration config; exports Items with `due_date` to Google / ICS.
+- **Insight** — computed rule output (not stored); reads Items + Plans.
+
+## Layers
+
+| Layer | Responsibility | MVP |
+|-------|----------------|-----|
+| Projects | CRUD workspaces | ✓ |
+| Plans | Weekly / monthly / quarterly plans | ✓ |
+| Items | Typed tasks with status, due date, platforms | ✓ |
+| Calendars | Google OAuth sync + ICS export | ✓ sync on save |
+| Insights | Overdue, gaps, overload rules | ✓ |
+
+## Views (UI, not domain)
+
+| View | Where | Purpose |
+|------|-------|---------|
+| Dashboard | Overview | Stats + quick add |
+| List | Items, Plans | Tables / kanban |
+| Week | Plans | FullCalendar `timeGridWeek` |
+| Month | Plans | FullCalendar `dayGridMonth` |
+
+## REST API (`fwpp/v1`)
+
+- `/projects`, `/projects/{id}`
+- `/plans`, `/plans/{id}`
+- `/items`, `/items/{id}` — filters: `project_id`, `plan_id`
+- `/calendars`, `/calendars/{id}`
+- `/insights`
+- `/meta`
+
+## File map
+
+```
+includes/
+  class-post-types.php      CPT: project, plan, item
+  class-plan-meta.php       Plan fields + formatting
+  class-item-meta.php       Item fields + formatting
+  class-calendars.php       Calendar integrations (Google, ICS)
+  class-insights.php        Insight rules
+  class-rest-api.php        REST routes
+  class-admin.php           Admin menu + screens
+  class-plugin.php          Bootstrap, activation seed
+```
+
+## Roadmap (post-MVP)
+
+- Google Calendar OAuth (two-way)
+- Parent / child Items (article → LinkedIn post)
+- Plugin registry linked to GitHub / WP.org
+- Plan templates and recurring plans
