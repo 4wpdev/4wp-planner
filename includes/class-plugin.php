@@ -27,6 +27,7 @@ final class Plugin {
 		require_once FWPP_PATH . 'includes/class-products.php';
 		require_once FWPP_PATH . 'includes/class-entities.php';
 		require_once FWPP_PATH . 'includes/class-social-calendar.php';
+		require_once FWPP_PATH . 'includes/class-abilities.php';
 		require_once FWPP_PATH . 'includes/class-plan-meta.php';
 		require_once FWPP_PATH . 'includes/class-item-meta.php';
 		require_once FWPP_PATH . 'includes/class-series-stats.php';
@@ -41,6 +42,7 @@ final class Plugin {
 
 		Metrics::boot();
 		Products::boot();
+		Abilities::boot();
 		Rest_API::boot();
 		Admin::boot();
 		Item_Sync::boot();
