@@ -578,7 +578,7 @@
 				} );
 				var current = own.find( function ( p ) { return p.start_date <= today && p.end_date >= today; } ) ||
 					own.sort( function ( a, b ) { return a.start_date < b.start_date ? -1 : 1; } )[ 0 ];
-				var html = '<div class="fwpp-project-goal"><h2>' + esc( project.title ) + '</h2>';
+				var html = '<div class="fwpp-project-goal"><h2>' + esc( project.title ) + projectAdminLinks( project ) + '</h2>';
 				var entities = project.project_type === 'entities' ? '<div class="fwpp-entities" data-project="' + project.id + '"></div>' : '';
 				if ( ! current ) {
 					return html + ( entities || '<p class="description">No active plan with a goal metric. <a href="admin.php?page=fwpp-plans">Set T1 on a plan →</a></p>' ) + '</div>';
@@ -658,58 +658,213 @@
 		return [ iso( new Date( Date.now() - 29 * 864e5 ) ), iso( today ) ];
 	}
 
+	function entRange( view, anchor ) {
+		var d = new Date( anchor + 'T00:00:00Z' );
+		var iso = function ( x ) { return x.toISOString().slice( 0, 10 ); };
+		if ( view === 'month' ) {
+			return [ iso( new Date( Date.UTC( d.getUTCFullYear(), d.getUTCMonth(), 1 ) ) ), iso( new Date( Date.UTC( d.getUTCFullYear(), d.getUTCMonth() + 1, 0 ) ) ) ];
+		}
+		var dow = ( d.getUTCDay() + 6 ) % 7;
+		var mon = new Date( d.getTime() - dow * 864e5 );
+		return [ iso( mon ), iso( new Date( mon.getTime() + 6 * 864e5 ) ) ];
+	}
+
+	function entShift( view, anchor, dir ) {
+		var d = new Date( anchor + 'T00:00:00Z' );
+		if ( view === 'month' ) {
+			d = new Date( Date.UTC( d.getUTCFullYear(), d.getUTCMonth() + dir, 1 ) );
+		} else {
+			d = new Date( d.getTime() + dir * 7 * 864e5 );
+		}
+		return d.toISOString().slice( 0, 10 );
+	}
+
+	function entEvents( list ) {
+		var events = [];
+		list.forEach( function ( r ) {
+			( r.tasks || [] ).forEach( function ( t ) {
+				if ( ! t.due_date ) {
+					return;
+				}
+				events.push( { date: t.due_date, entity: r.name, title: t.title, kind: 'task', label: t.type_label, status: t.status, url: '' } );
+			} );
+			( r.materials || [] ).forEach( function ( m ) {
+				var failed = ( m.social || [] ).some( function ( e ) { return e.status === 'failed'; } );
+				events.push( { date: m.date, entity: r.name, title: m.title, kind: failed ? 'failed' : ( m.action || 'social' ), label: m.type, status: m.action || 'social', url: m.edit_url } );
+			} );
+		} );
+		return events.sort( function ( a, b ) { return a.date < b.date ? -1 : ( a.date > b.date ? 1 : 0 ); } );
+	}
+
+	function projectAdminLinks( project ) {
+		var links = [ [ 'admin.php?page=fwpp-plans', 'Plans' ], [ 'admin.php?page=fwpp-items', 'Items' ] ];
+		var src = project.entity_source || '';
+		if ( project.project_type !== 'entities' ) {
+			links.push( [ 'edit-tags.php?taxonomy=fwpp_metric&post_type=fwpp_plan', 'Metrics' ] );
+		} else if ( src === 'products' ) {
+			links.push( [ 'edit-tags.php?taxonomy=fwpp_product&post_type=fwpp_item', 'Products' ] );
+		} else if ( src.indexOf( 'taxonomy:' ) === 0 ) {
+			links.push( [ 'edit-tags.php?taxonomy=' + encodeURIComponent( src.slice( 9 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Terms' ] );
+		} else if ( src.indexOf( 'post_type:' ) === 0 ) {
+			links.push( [ 'edit.php?post_type=' + encodeURIComponent( src.slice( 10 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Records' ] );
+		}
+		return links.map( function ( l ) {
+			return ' <a class="page-title-action" href="' + esc( l[ 0 ] ) + '">' + esc( l[ 1 ] ) + '</a>';
+		} ).join( '' );
+	}
+
+	function openEntityDay( date, events ) {
+		var list = events.filter( function ( e ) { return e.date === date; } );
+		var rows = list.map( function ( e ) {
+			var title = e.url ? '<a href="' + esc( e.url ) + '" target="_blank">' + esc( e.title ) + '</a>' : esc( e.title );
+			var status = e.kind === 'task' ? e.status : e.kind;
+			return '<tr><td><strong>' + esc( e.entity ) + '</strong></td><td>' + title + ' <span class="fwpp-type">' + esc( e.label || '' ) + '</span></td>' +
+				'<td><span class="fwpp-badge fwpp-badge--' + esc( status ) + '">' + esc( status ) + '</span></td></tr>';
+		} ).join( '' );
+		openModal(
+			date,
+			'<form>' + ( rows ? '<table class="widefat striped"><thead><tr><th>Entity</th><th>What</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p class="description">Nothing on this day.</p>' ) +
+			'<div class="fwpp-modal__actions"><button type="button" class="button fwpp-cancel">Close</button></div></form>',
+			function () {}
+		);
+	}
+
+	function openSocialDay( date, social, events ) {
+		var site = ( social.site || [] ).filter( function ( r ) { return r.date === date; } );
+		var posts = ( social.events || [] ).filter( function ( r ) { return r.date === date; } );
+		var tasks = events.filter( function ( e ) { return e.kind === 'task' && e.date === date; } );
+		var row = function ( a, b, c ) { return '<tr><td>' + a + '</td><td>' + b + '</td><td>' + c + '</td></tr>'; };
+		var link = function ( url, t ) { return url ? '<a href="' + esc( url ) + '" target="_blank">' + esc( t ) + '</a>' : esc( t ); };
+		var html = '';
+		if ( tasks.length ) {
+			html += '<h3>Tasks</h3><table class="widefat striped"><tbody>' + tasks.map( function ( t ) { return row( esc( t.entity ), esc( t.title ) + ' <span class="fwpp-type">' + esc( t.label ) + '</span>', esc( t.status ) ); } ).join( '' ) + '</tbody></table>';
+		}
+		if ( site.length ) {
+			html += '<h3>On the site</h3><table class="widefat striped"><tbody>' + site.map( function ( r ) { return row( esc( r.type_label ), link( r.edit_url, r.title ), esc( r.action ) ); } ).join( '' ) + '</tbody></table>';
+		}
+		if ( posts.length ) {
+			html += '<h3>Shared</h3><table class="widefat striped"><tbody>' + posts.map( function ( r ) { return row( esc( r.platform ), link( r.url || r.edit_url, r.title ), esc( r.status ) ); } ).join( '' ) + '</tbody></table>';
+		}
+		openModal( date, '<form>' + ( html || '<p class="description">Nothing on this day.</p>' ) + '<div class="fwpp-modal__actions"><button type="button" class="button fwpp-cancel">Close</button></div></form>', function () {} );
+	}
+
 	function renderEntitiesPanel( el, project ) {
-		state.entityPeriod = state.entityPeriod || {};
+		state.entityView = state.entityView || {};
+		state.entityAnchor = state.entityAnchor || {};
 		var key = project.id;
-		var current = state.entityPeriod[ key ] || '30d';
-		var saved = state.productPeriod;
-		state.productPeriod = current;
-		var period = productPeriod();
-		state.productPeriod = saved;
-		var tabs = [ [ '7d', 'Last 7 days' ], [ '30d', 'Last 30 days' ], [ 'prev', 'Previous month' ] ].map( function ( t ) {
-			return '<button type="button" class="button' + ( current === t[ 0 ] ? ' button-primary' : '' ) + ' fwpp-ent-period" data-p="' + t[ 0 ] + '">' + t[ 1 ] + '</button>';
-		} ).join( ' ' );
+		var view = state.entityView[ key ] || 'month';
+		var anchor = state.entityAnchor[ key ] || new Date().toISOString().slice( 0, 10 );
+		var range = entRange( view, anchor );
 		var srcLabel = ( state.meta.entity_sources || {} )[ project.entity_source ] || project.entity_source;
-		var manage = project.entity_source === 'products' ? ' <a class="page-title-action" href="edit-tags.php?taxonomy=fwpp_product&amp;post_type=fwpp_item">Manage products</a>' : '';
-		var head = '<h4>Entities — ' + esc( srcLabel ) + manage + '</h4><p>' + tabs + ' <span class="fwpp-type">' + period[ 0 ] + ' → ' + period[ 1 ] + '</span></p>';
+		var manage = '';
+		var head = '<h4>Entities — ' + esc( srcLabel ) + manage + '</h4>' +
+			'<p class="fwpp-toolbar">' +
+			'<button type="button" class="button fwpp-ent-nav" data-dir="-1">‹</button>' +
+			'<button type="button" class="button fwpp-ent-nav" data-dir="1">›</button>' +
+			'<button type="button" class="button' + ( view === 'week' ? ' button-primary' : '' ) + ' fwpp-ent-view" data-v="week">Week</button>' +
+			'<button type="button" class="button' + ( view === 'month' ? ' button-primary' : '' ) + ' fwpp-ent-view" data-v="month">Month</button>' +
+			' <span class="fwpp-type">' + range[ 0 ] + ' → ' + range[ 1 ] + '</span></p>';
 		var bind = function () {
-			el.querySelectorAll( '.fwpp-ent-period' ).forEach( function ( b ) {
+			el.querySelectorAll( '.fwpp-ent-view' ).forEach( function ( b ) {
 				b.addEventListener( 'click', function () {
-					state.entityPeriod[ key ] = b.getAttribute( 'data-p' );
+					state.entityView[ key ] = b.getAttribute( 'data-v' );
+					renderEntitiesPanel( el, project );
+				} );
+			} );
+			el.querySelectorAll( '.fwpp-ent-nav' ).forEach( function ( b ) {
+				b.addEventListener( 'click', function () {
+					state.entityAnchor[ key ] = entShift( view, anchor, parseInt( b.getAttribute( 'data-dir' ), 10 ) );
 					renderEntitiesPanel( el, project );
 				} );
 			} );
 		};
 		el.innerHTML = head + '<p class="description">Loading…</p>';
 		bind();
-		api( 'projects/' + project.id + '/entities?start=' + period[ 0 ] + '&end=' + period[ 1 ] ).then( function ( data ) {
-			var list = data.entities || [];
-			if ( ! list.length ) {
-				el.innerHTML = head + '<p class="description">No entities in this source yet.</p>';
+		api( 'projects/' + project.id + '/entities?start=' + range[ 0 ] + '&end=' + range[ 1 ] ).then( function ( data ) {
+			var events = entEvents( data.entities || [] ).filter( function ( e ) {
+				return e.date >= range[ 0 ] && e.date <= range[ 1 ];
+			} );
+			if ( view === 'week' ) {
+				var rows = events.map( function ( e ) {
+					var title = e.url ? '<a href="' + esc( e.url ) + '" target="_blank">' + esc( e.title ) + '</a>' : esc( e.title );
+					return '<tr><td>' + esc( e.date ) + '</td><td><strong>' + esc( e.entity ) + '</strong></td><td>' + title + ' <span class="fwpp-type">' + esc( e.label || '' ) + '</span></td>' +
+						'<td><span class="fwpp-badge fwpp-badge--' + esc( e.kind === 'task' ? e.status : e.kind ) + '">' + esc( e.kind === 'task' ? e.status : e.kind ) + '</span></td></tr>';
+				} ).join( '' );
+				el.innerHTML = head + ( rows
+					? '<table class="wp-list-table widefat striped"><thead><tr><th>Date</th><th>Entity</th><th>What</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table>'
+					: '<p class="description">Nothing this week.</p>' );
 				bind();
 				return;
 			}
-			var rows = list.map( function ( r ) {
-				var links = [];
-				if ( r.page_url ) { links.push( '<a href="' + esc( r.page_url ) + '" target="_blank">Page</a>' ); }
-				if ( r.wporg ) { links.push( '<a href="https://wordpress.org/plugins/' + esc( r.wporg ) + '/" target="_blank">WP.org</a>' ); }
-				if ( r.github ) { links.push( '<a href="' + esc( r.github ) + '" target="_blank">GitHub</a>' ); }
-				var types = Object.keys( r.by_type || {} ).map( function ( k ) {
-					var t = r.by_type[ k ];
-					return esc( t.label ) + ': +' + t.published + ( t.updated ? ' / ↻' + t.updated : '' ) + ( t.scheduled ? ' / ⏱' + t.scheduled : '' );
-				} ).join( '<br>' ) || '—';
-				var sc = r.social || {};
-				var tasks = ( r.tasks || [] ).map( function ( t ) {
-					return esc( t.due_date || '—' ) + ' · ' + esc( t.type_label ) + ' · ' + esc( t.title );
-				} ).join( '<br>' ) || '—';
-				return '<tr><td><strong>' + esc( r.name ) + '</strong> <code>' + esc( r.slug ) + '</code><br><small>' + links.join( ' · ' ) + '</small></td>' +
-					'<td>' + r.total + '<br><small class="fwpp-type">' + esc( ( r.linked || [] ).join( ', ' ) || 'no matching terms' ) + '</small></td>' +
-					'<td>' + types + '</td>' +
-					'<td><span class="fwpp-sbadge fwpp-sbadge--published">✓ ' + ( sc.published || 0 ) + '</span> <span class="fwpp-sbadge fwpp-sbadge--scheduled">⏱ ' + ( sc.scheduled || 0 ) + '</span> <span class="fwpp-sbadge fwpp-sbadge--waiting">… ' + ( sc.waiting || 0 ) + '</span> <span class="fwpp-sbadge fwpp-sbadge--failed">✗ ' + ( sc.failed || 0 ) + '</span></td>' +
-					'<td><small>' + tasks + '</small></td></tr>';
-			} ).join( '' );
-			el.innerHTML = head + '<table class="wp-list-table widefat striped"><thead><tr><th>Entity</th><th>Linked records</th><th>Site in period (new / updated / scheduled)</th><th>4WP Social</th><th>Tasks</th></tr></thead><tbody>' + rows + '</tbody></table>';
+			var monthKey = range[ 0 ].slice( 0, 7 );
+			api( 'projects/' + project.id + '/social-calendar?month=' + monthKey ).then( function ( social ) {
+				el.innerHTML = head + '<div class="forwp-social-calendar-page fwpp-social-grid">' + social.html + '</div>';
+				bind();
+				el.querySelectorAll( '.fwpp-ent-nav' ).forEach( function ( b ) { b.style.display = 'none'; } );
+				events.filter( function ( e ) { return e.kind === 'task'; } ).forEach( function ( t ) {
+					var zoom = el.querySelector( '.forwp-social-month__zoom[data-date="' + t.date + '"]' );
+					var cell = zoom && zoom.closest( '.forwp-social-month__cell' );
+					if ( ! cell ) {
+						return;
+					}
+					var chip = document.createElement( 'span' );
+					chip.className = 'forwp-social-chip forwp-social-chip--site fwpp-task-chip';
+					chip.title = t.label + ' · ' + t.entity + ' · ' + t.title;
+					chip.innerHTML = '<span class="dashicons dashicons-flag" aria-hidden="true"></span><span class="forwp-social-chip__title">' + esc( t.entity + ' · ' + t.title ) + '</span>';
+					var top = cell.querySelector( '.forwp-social-month__series' ) || cell.querySelector( '.forwp-social-month__top' );
+					top.insertAdjacentElement( 'afterend', chip );
+				} );
+				el.querySelectorAll( 'a[href^="#fwpp-month="]' ).forEach( function ( a ) {
+					a.addEventListener( 'click', function ( ev ) {
+						ev.preventDefault();
+						state.entityAnchor[ key ] = a.getAttribute( 'href' ).replace( '#fwpp-month=', '' ) + '-01';
+						renderEntitiesPanel( el, project );
+					} );
+				} );
+				el.querySelectorAll( '.forwp-social-month__zoom' ).forEach( function ( b ) {
+					b.addEventListener( 'click', function () {
+						openSocialDay( b.getAttribute( 'data-date' ), social, events );
+					} );
+				} );
+			} ).catch( function () {
+				renderPlannerMonth();
+			} );
+			return;
+
+			function renderPlannerMonth() {
+			el.innerHTML = head + '<div class="fwpp-ent-cal"></div>';
 			bind();
+			if ( typeof FullCalendar === 'undefined' ) {
+				el.querySelector( '.fwpp-ent-cal' ).innerHTML = '<p class="description">Calendar library not loaded.</p>';
+				return;
+			}
+			var cal = new FullCalendar.Calendar( el.querySelector( '.fwpp-ent-cal' ), {
+				initialView: 'dayGridMonth',
+				initialDate: range[ 0 ],
+				firstDay: 1,
+				headerToolbar: false,
+				height: 'auto',
+				dayMaxEvents: false,
+				events: events.map( function ( e, i ) {
+					return {
+						id: 'ent-' + i,
+						title: ( e.kind === 'task' ? '[' + e.label + '] ' : '' ) + e.entity + ' · ' + e.title,
+						start: e.date,
+						allDay: true,
+						url: e.url || undefined,
+						classNames: [ e.kind === 'task' ? 'fwpp-ent-task' : 'fwpp-mat-event', 'fwpp-mat-event--' + e.kind ],
+					};
+				} ),
+				eventClick: function ( info ) {
+					info.jsEvent.preventDefault();
+					openEntityDay( info.event.startStr.slice( 0, 10 ), events );
+				},
+				dateClick: function ( info ) {
+					openEntityDay( info.dateStr, events );
+				},
+			} );
+			cal.render();
+			}
 		} ).catch( function () {
 			el.innerHTML = head + '<p class="description">Could not load entities.</p>';
 			bind();

@@ -416,3 +416,12 @@
 .fc .fwpp-mat-event--scheduled { background: #dba617; }
 .fc .fwpp-mat-event--social { background: #8c8f94; }
 .fc .fwpp-mat-event--failed { background: #d63638; }
+
+/* Entities calendar (Overview) */
+.fc .fwpp-ent-task { background: #1d2327; border-color: #1d2327; font-size: 11px; }
+.fwpp-ent-cal { margin-top: 8px; }
+
+/* 4WP Social month grid inside Overview */
+.fwpp-social-grid .forwp-social-month__cell { min-height: 110px; }
+.fwpp-social-grid .fwpp-task-chip { background: #f0f6fc; border-left: 3px solid #2271b1; }
+.fwpp-social-grid .fwpp-task-chip .dashicons { color: #2271b1; }

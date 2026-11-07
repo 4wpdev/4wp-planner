@@ -164,6 +164,19 @@ final class Rest_API {
 
 		register_rest_route(
 			'fwpp/v1',
+			'/projects/(?P<id>\d+)/social-calendar',
+			array(
+				'methods'             => 'GET',
+				'callback'            => static function ( \WP_REST_Request $request ): \WP_REST_Response {
+					$data = Social_Calendar::render( (int) $request['id'], sanitize_text_field( (string) $request->get_param( 'month' ) ) );
+					return $data ? new \WP_REST_Response( $data, 200 ) : new \WP_REST_Response( array( 'message' => '4WP Social calendar is not available.' ), 404 );
+				},
+				'permission_callback' => array( self::class, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			'fwpp/v1',
 			'/projects/(?P<id>\d+)/entities',
 			array(
 				'methods'             => 'GET',

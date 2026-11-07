@@ -73,8 +73,12 @@ final class Admin {
 
 		wp_enqueue_style( 'fwpp-admin', FWPP_URL . 'assets/admin.css', array(), FWPP_VERSION );
 
+		if ( 'toplevel_page_fwpp-planner' === $hook ) {
+			Social_Calendar::enqueue();
+		}
+
 		$deps = array();
-		if ( false !== strpos( $hook, '_page_fwpp-plans' ) ) {
+		if ( false !== strpos( $hook, '_page_fwpp-plans' ) || 'toplevel_page_fwpp-planner' === $hook ) {
 			// FullCalendar 6 (MIT) bundled locally; CSS is injected by the global build.
 			wp_enqueue_script(
 				'fullcalendar',
