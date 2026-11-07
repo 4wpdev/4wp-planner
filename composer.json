@@ -1,0 +1,13 @@
+{
+    "name": "4wpdev/4wp-planner",
+    "description": "4WP Planner — internal planner for content, plugins, releases, and calendar-driven planning.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=7.4",
+        "composer/installers": "^2.0"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
