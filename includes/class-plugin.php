@@ -23,8 +23,12 @@ final class Plugin {
 
 	public function boot(): void {
 		require_once FWPP_PATH . 'includes/class-post-types.php';
+		require_once FWPP_PATH . 'includes/class-metrics.php';
+		require_once FWPP_PATH . 'includes/class-products.php';
+		require_once FWPP_PATH . 'includes/class-entities.php';
 		require_once FWPP_PATH . 'includes/class-plan-meta.php';
 		require_once FWPP_PATH . 'includes/class-item-meta.php';
+		require_once FWPP_PATH . 'includes/class-series-stats.php';
 		require_once FWPP_PATH . 'includes/class-calendars.php';
 		require_once FWPP_PATH . 'includes/class-google-sync.php';
 		require_once FWPP_PATH . 'includes/class-item-sync.php';
@@ -34,6 +38,8 @@ final class Plugin {
 
 		add_action( 'init', array( Post_Types::class, 'register' ) );
 
+		Metrics::boot();
+		Products::boot();
 		Rest_API::boot();
 		Admin::boot();
 		Item_Sync::boot();
@@ -118,8 +124,12 @@ final class Plugin {
 
 	public function activate(): void {
 		require_once FWPP_PATH . 'includes/class-post-types.php';
+		require_once FWPP_PATH . 'includes/class-metrics.php';
+		require_once FWPP_PATH . 'includes/class-products.php';
+		require_once FWPP_PATH . 'includes/class-entities.php';
 		require_once FWPP_PATH . 'includes/class-plan-meta.php';
 		require_once FWPP_PATH . 'includes/class-item-meta.php';
+		require_once FWPP_PATH . 'includes/class-series-stats.php';
 		require_once FWPP_PATH . 'includes/class-calendars.php';
 		require_once FWPP_PATH . 'includes/class-rest-api.php';
 

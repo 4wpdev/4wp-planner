@@ -12,10 +12,13 @@ defined( 'ABSPATH' ) || exit;
 final class Item_Meta {
 
 	public const TYPES = array(
+		'series'         => 'Series',
 		'article'        => 'Article',
 		'plugin-release' => 'Plugin release',
 		'plugin-update'  => 'Plugin update',
 		'social-post'    => 'Social post',
+		'video'          => 'Video',
+		'other'          => 'Other',
 		'strategy-task'  => 'Strategy task',
 	);
 
@@ -51,6 +54,11 @@ final class Item_Meta {
 			'due_date'   => (string) get_post_meta( $post_id, '_fwpp_due_date', true ),
 			'platforms'  => is_array( $platforms ) ? array_values( $platforms ) : array(),
 			'links'      => is_array( $links ) ? $links : array(),
+			'source_type'     => sanitize_key( (string) get_post_meta( $post_id, '_fwpp_source_type', true ) ),
+			'source_taxonomy' => sanitize_key( (string) get_post_meta( $post_id, '_fwpp_source_taxonomy', true ) ),
+			'source_term'     => (int) get_post_meta( $post_id, '_fwpp_source_term', true ),
+			'source_parent'   => (int) get_post_meta( $post_id, '_fwpp_source_parent', true ),
+			'source_post'     => (int) get_post_meta( $post_id, '_fwpp_source_post', true ),
 		);
 	}
 
@@ -92,6 +100,21 @@ final class Item_Meta {
 			update_post_meta( $post_id, '_fwpp_platforms', array_values( array_unique( $platforms ) ) );
 		}
 
+		if ( array_key_exists( 'product_id', $data ) && null !== $data['product_id'] ) {
+			$product = max( 0, (int) $data['product_id'] );
+			wp_set_object_terms( $post_id, $product > 0 ? array( $product ) : array(), Products::TAXONOMY );
+		}
+
+		if ( array_key_exists( 'source_type', $data ) && null !== $data['source_type'] ) {
+			$type = sanitize_key( (string) $data['source_type'] );
+			$type = in_array( $type, array( 'taxonomy', 'parent', 'post' ), true ) ? $type : '';
+			update_post_meta( $post_id, '_fwpp_source_type', $type );
+			update_post_meta( $post_id, '_fwpp_source_taxonomy', 'taxonomy' === $type ? sanitize_key( (string) ( $data['source_taxonomy'] ?? '' ) ) : '' );
+			update_post_meta( $post_id, '_fwpp_source_term', 'taxonomy' === $type ? max( 0, (int) ( $data['source_term'] ?? 0 ) ) : 0 );
+			update_post_meta( $post_id, '_fwpp_source_parent', 'parent' === $type ? max( 0, (int) ( $data['source_parent'] ?? 0 ) ) : 0 );
+			update_post_meta( $post_id, '_fwpp_source_post', 'post' === $type ? max( 0, (int) ( $data['source_post'] ?? 0 ) ) : 0 );
+		}
+
 		if ( array_key_exists( 'links', $data ) && is_array( $data['links'] ) ) {
 			$links = array();
 			foreach ( $data['links'] as $link ) {
@@ -112,10 +135,37 @@ final class Item_Meta {
 	}
 
 	/**
+	 * Series status follows its plan: planned before start, in-progress during, done when the plan is closed.
+	 *
+	 * @param array<string, mixed> $meta Item meta.
+	 */
+	public static function auto_status( array $meta ): string {
+		if ( $meta['plan_id'] <= 0 ) {
+			return 'in-progress';
+		}
+		$plan  = Plan_Meta::get( (int) $meta['plan_id'] );
+		$today = wp_date( 'Y-m-d' );
+		if ( 'closed' === $plan['status'] || ( '' !== $plan['end_date'] && $plan['end_date'] < $today ) ) {
+			return 'done';
+		}
+		if ( '' !== $plan['start_date'] && $plan['start_date'] > $today ) {
+			return 'planned';
+		}
+		return 'in-progress';
+	}
+
+	/**
 	 * @return array<string, mixed>
 	 */
 	public static function format_item( \WP_Post $post ): array {
 		$meta    = self::get( (int) $post->ID );
+		$is_series = in_array( $meta['source_type'], array( 'taxonomy', 'parent' ), true );
+		if ( $is_series ) {
+			$meta['status'] = self::auto_status( $meta );
+		}
+		$source_post = $meta['source_post'] > 0 ? get_post( $meta['source_post'] ) : null;
+		$products    = wp_get_object_terms( $post->ID, Products::TAXONOMY );
+		$product     = ( is_array( $products ) && $products ) ? $products[0] : null;
 		$project = $meta['project_id'] > 0 ? get_post( $meta['project_id'] ) : null;
 		$plan    = $meta['plan_id'] > 0 ? get_post( $meta['plan_id'] ) : null;
 
@@ -137,6 +187,18 @@ final class Item_Meta {
 			'google_url'    => Calendars::google_add_url( $post->post_title, $meta['due_date'], $post->post_content ),
 			'google_synced' => '' !== (string) get_post_meta( $post->ID, '_fwpp_google_event_id', true ),
 			'edit_url'      => get_edit_post_link( $post->ID, 'raw' ),
+			'source_type'     => $meta['source_type'],
+			'source_taxonomy' => $meta['source_taxonomy'],
+			'source_term'     => $meta['source_term'],
+			'source_parent'   => $meta['source_parent'],
+			'source_post'     => $meta['source_post'],
+			'product_id'      => $product instanceof \WP_Term ? (int) $product->term_id : 0,
+			'product'         => $product instanceof \WP_Term ? $product->name : '',
+			'source_post_title' => $source_post instanceof \WP_Post ? html_entity_decode( get_the_title( $source_post ), ENT_QUOTES, 'UTF-8' ) : '',
+			'source_post_type'  => $source_post instanceof \WP_Post ? $source_post->post_type : '',
+			'source_post_url'   => $source_post instanceof \WP_Post ? (string) get_edit_post_link( $source_post->ID, 'raw' ) : '',
+			'series'          => Series_Stats::for_item( (int) $post->ID ),
+			'auto_status'     => $is_series,
 		);
 	}
 }

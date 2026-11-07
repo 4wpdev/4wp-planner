@@ -12,10 +12,15 @@
 		calendars: [],
 		insights: [],
 		meta: {},
+		sources: { taxonomies: [], parents: [] },
 		googleSettings: null,
 		googleCalendars: [],
 		planView: 'list',
 		selectedPlanId: 0,
+		selectedProductId: 0,
+		products: [],
+		productEvents: {},
+		productPeriod: '30d',
 		calendarInstance: null,
 	};
 
@@ -44,6 +49,8 @@
 			api( 'calendars' ),
 			api( 'insights' ),
 			api( 'meta' ),
+			api( 'sources' ).catch( function () { return { taxonomies: [], parents: [] }; } ),
+			api( 'products' ).catch( function () { return []; } ),
 		] ).then( function ( data ) {
 			state.projects = data[ 0 ] || [];
 			state.plans = data[ 1 ] || [];
@@ -51,6 +58,8 @@
 			state.calendars = data[ 3 ] || [];
 			state.insights = data[ 4 ] || [];
 			state.meta = data[ 5 ] || {};
+			state.sources = data[ 6 ] || { taxonomies: [], parents: [] };
+			state.products = data[ 7 ] || [];
 		} );
 	}
 
@@ -98,17 +107,297 @@
 
 	function platformCheckboxes( selected ) {
 		selected = selected || [];
-		var html = '<div class="fwpp-platforms">';
+		var html = '<fieldset class="fwpp-full fwpp-checks"><legend>Platforms</legend>';
 		Object.keys( state.meta.platforms || {} ).forEach( function ( key ) {
-			html += '<label><input type="checkbox" name="platforms[]" value="' + key + '"' + ( selected.indexOf( key ) !== -1 ? ' checked' : '' ) + '> ' + esc( state.meta.platforms[ key ] ) + '</label> ';
+			html += '<label><input type="checkbox" name="platforms[]" value="' + key + '"' + ( selected.indexOf( key ) !== -1 ? ' checked' : '' ) + '> ' + esc( state.meta.platforms[ key ] ) + '</label>';
 		} );
-		return html;
+		return html + '</fieldset>';
 	}
 
 	function getPlatforms( form ) {
 		return Array.prototype.map.call( form.querySelectorAll( 'input[name="platforms[]"]:checked' ), function ( el ) {
 			return el.value;
 		} );
+	}
+
+	function num( v ) {
+		return v === null || v === undefined || v === '' ? '—' : Number( v ).toLocaleString();
+	}
+
+	function pct( v ) {
+		return v === null || v === undefined ? '—' : v + '%';
+	}
+
+	function metricOptions( selected ) {
+		var html = '<option value="">— Metric —</option>';
+		Object.keys( state.meta.goal_metrics || {} ).forEach( function ( key ) {
+			html += '<option value="' + key + '"' + ( key === selected ? ' selected' : '' ) + '>' + esc( state.meta.goal_metrics[ key ] ) + '</option>';
+		} );
+		return html;
+	}
+
+	function reportCard( plan ) {
+		var r = plan.report || {};
+		var hl = ( r.t3_highlights || [] ).length
+			? '<ol class="fwpp-highlights">' + r.t3_highlights.map( function ( h ) { return '<li>' + esc( h ) + '</li>'; } ).join( '' ) + '</ol>'
+			: '<p class="description">—</p>';
+		return '<div class="fwpp-report">' +
+			'<h3>' + esc( plan.title ) + ' <span class="fwpp-type">' + esc( plan.start_date ) + ' → ' + esc( plan.end_date ) + ( r.metric_label ? ' · ' + esc( r.metric_label ) : '' ) + '</span></h3>' +
+			'<div class="fwpp-stats">' +
+			'<div class="fwpp-stat"><strong>' + num( r.t1_target ) + '</strong><span>T1 Target</span></div>' +
+			'<div class="fwpp-stat"><strong>' + num( r.t2_record ) + '</strong><span>T2 Top record</span></div>' +
+			'<div class="fwpp-stat"><strong>' + num( r.f1_fact ) + '</strong><span>F1 Fact' + ( r.f1_source === 'auto' ? ' · auto' : '' ) + '</span></div>' +
+			'<div class="fwpp-stat"><strong>' + pct( r.f2_fact_qa ) + '</strong><span>F2 Fact QA</span></div>' +
+			'</div>' +
+			'<h4>T3 Top-3 highlights</h4>' + hl +
+			'<h4>F5 Funnel — series activity in this period</h4>' + funnelTable( r.f5_funnel ) +
+			'</div>';
+	}
+
+	/**
+	 * Weekly trend (3T5F): F1 bars, T1 target ticks, T2 record line. One axis, inline SVG.
+	 */
+	function trendChart( metric, period, projectId ) {
+		var rows = state.plans.filter( function ( p ) {
+			if ( projectId && String( p.project_id ) !== String( projectId ) ) {
+				return false;
+			}
+			return p.metric === metric && p.period === period && p.start_date;
+		} ).sort( function ( a, b ) {
+			return a.start_date < b.start_date ? -1 : 1;
+		} ).slice( -12 );
+
+		if ( ! rows.length ) {
+			return '<p class="description">No plans with this metric yet.</p>';
+		}
+
+		var record = null;
+		rows.forEach( function ( p ) {
+			var f = p.report ? p.report.f1_fact : p.fact;
+			if ( p.status === 'closed' && f !== null && f !== undefined && ( record === null || f > record ) ) {
+				record = f;
+			}
+		} );
+
+		var max = 0;
+		rows.forEach( function ( p ) {
+			max = Math.max( max, ( p.report && p.report.f1_fact ) || 0, p.target || 0 );
+		} );
+		max = Math.max( max, record || 0 ) * 1.12 || 1;
+
+		var W = 760, H = 260, L = 44, R = 12, T = 16, B = 40;
+		var cw = ( W - L - R ) / rows.length;
+		var bw = Math.min( 40, cw * 0.5 );
+		var y = function ( v ) { return T + ( H - T - B ) * ( 1 - v / max ); };
+		var svg = '<svg class="fwpp-trend" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Weekly trend">';
+
+		[ 0, 0.25, 0.5, 0.75, 1 ].forEach( function ( f ) {
+			var v = Math.round( max * f );
+			svg += '<line class="fwpp-trend__grid" x1="' + L + '" x2="' + ( W - R ) + '" y1="' + y( v ) + '" y2="' + y( v ) + '"/>' +
+				'<text class="fwpp-trend__axis" x="' + ( L - 6 ) + '" y="' + ( y( v ) + 4 ) + '" text-anchor="end">' + v + '</text>';
+		} );
+
+		if ( record !== null ) {
+			svg += '<line class="fwpp-trend__record" x1="' + L + '" x2="' + ( W - R ) + '" y1="' + y( record ) + '" y2="' + y( record ) + '"/>' +
+				'<text class="fwpp-trend__label" x="' + ( W - R ) + '" y="' + ( y( record ) - 6 ) + '" text-anchor="end">T2 record ' + record + '</text>';
+		}
+
+		rows.forEach( function ( p, i ) {
+			var cx = L + cw * i + cw / 2;
+			var fact = p.report ? p.report.f1_fact : p.fact;
+			var tip = esc( p.title ) + ' — T1 ' + num( p.target ) + ', F1 ' + num( fact ) + ( p.report && p.report.f2_fact_qa !== null ? ' (' + p.report.f2_fact_qa + '%)' : '' );
+			svg += '<g class="fwpp-trend__col"><title>' + tip + '</title>' +
+				'<rect class="fwpp-trend__hit" x="' + ( L + cw * i ) + '" y="' + T + '" width="' + cw + '" height="' + ( H - T - B ) + '"/>';
+			if ( fact !== null && fact !== undefined ) {
+				var h = Math.max( 1, y( 0 ) - y( fact ) );
+				svg += '<path class="fwpp-trend__bar' + ( p.status === 'active' ? ' is-active' : '' ) + '" d="M' + ( cx - bw / 2 ) + ',' + y( 0 ) + ' V' + ( y( 0 ) - h + 4 ) + ' q0,-4 4,-4 H' + ( cx + bw / 2 - 4 ) + ' q4,0 4,4 V' + y( 0 ) + ' Z"/>' +
+					'<text class="fwpp-trend__value" x="' + cx + '" y="' + ( y( fact ) - 6 ) + '" text-anchor="middle">' + fact + '</text>';
+			}
+			if ( p.target !== null ) {
+				svg += '<line class="fwpp-trend__target" x1="' + ( cx - bw / 2 - 6 ) + '" x2="' + ( cx + bw / 2 + 6 ) + '" y1="' + y( p.target ) + '" y2="' + y( p.target ) + '"/>' +
+					'<text class="fwpp-trend__label" x="' + ( cx + bw / 2 + 8 ) + '" y="' + ( y( p.target ) + 4 ) + '">T1 ' + p.target + '</text>';
+			}
+			svg += '<text class="fwpp-trend__axis" x="' + cx + '" y="' + ( H - B + 18 ) + '" text-anchor="middle">' + esc( p.start_date.slice( 5 ) ) + '</text></g>';
+		} );
+
+		svg += '</svg>';
+
+		return '<div class="fwpp-trend-legend">' +
+			'<span><i class="fwpp-key fwpp-key--bar"></i>F1 Fact</span>' +
+			'<span><i class="fwpp-key fwpp-key--target"></i>T1 Target</span>' +
+			'<span><i class="fwpp-key fwpp-key--record"></i>T2 Record</span>' +
+			'</div>' + svg;
+	}
+
+	function sourceFields( item ) {
+		var type = item.source_type || '';
+		var taxOpts = '<option value="">— Taxonomy —</option>' + state.sources.taxonomies.map( function ( t ) {
+			return '<option value="' + esc( t.name ) + '"' + ( t.name === item.source_taxonomy ? ' selected' : '' ) + '>' + esc( t.label ) + '</option>';
+		} ).join( '' );
+		var parentOpts = '<option value="0">— Parent —</option>' + state.sources.parents.map( function ( p ) {
+			return '<option value="' + p.id + '"' + ( String( p.id ) === String( item.source_parent ) ? ' selected' : '' ) + '>' + esc( p.title ) + '</option>';
+		} ).join( '' );
+		return '<label>Series source<select name="source_type">' +
+			'<option value="">None</option>' +
+			'<option value="taxonomy"' + ( type === 'taxonomy' ? ' selected' : '' ) + '>Taxonomy term</option>' +
+			'<option value="parent"' + ( type === 'parent' ? ' selected' : '' ) + '>Parent page</option>' +
+			'<option value="post"' + ( type === 'post' ? ' selected' : '' ) + '>Record (page / CPT)</option>' +
+			'</select></label>' +
+			'<label class="fwpp-src fwpp-src--post"' + ( type === 'post' ? '' : ' hidden' ) + '>Record type<select name="source_post_type">' +
+			'<option value="">— Type —</option>' + ( state.sources.post_types || [] ).map( function ( t ) {
+				return '<option value="' + esc( t.name ) + '"' + ( t.name === item.source_post_type ? ' selected' : '' ) + '>' + esc( t.label ) + '</option>';
+			} ).join( '' ) + '</select></label>' +
+			'<label class="fwpp-src fwpp-src--post"' + ( type === 'post' ? '' : ' hidden' ) + '>Record<select name="source_post" data-selected="' + esc( item.source_post || 0 ) + '"><option value="0">— Record —</option></select></label>' +
+			'<label class="fwpp-src fwpp-src--taxonomy"' + ( type === 'taxonomy' ? '' : ' hidden' ) + '>Taxonomy<select name="source_taxonomy">' + taxOpts + '</select></label>' +
+			'<label class="fwpp-src fwpp-src--taxonomy"' + ( type === 'taxonomy' ? '' : ' hidden' ) + '>Term<select name="source_term">' + termOptions( item.source_taxonomy, item.source_term ) + '</select></label>' +
+			'<label class="fwpp-src fwpp-src--parent"' + ( type === 'parent' ? '' : ' hidden' ) + '>Parent<select name="source_parent">' + parentOpts + '</select></label>';
+	}
+
+	function termOptions( taxonomy, selected ) {
+		var tax = state.sources.taxonomies.find( function ( t ) { return t.name === taxonomy; } );
+		var html = '<option value="0">— Term —</option>';
+		( tax ? tax.terms : [] ).forEach( function ( t ) {
+			html += '<option value="' + t.id + '"' + ( String( t.id ) === String( selected ) ? ' selected' : '' ) + '>' + esc( t.name ) + ' (' + t.count + ')</option>';
+		} );
+		return html;
+	}
+
+	function bindSourceFields( form ) {
+		if ( ! form.source_type ) {
+			return;
+		}
+		var sync = function () {
+			var type = form.source_type.value;
+			form.querySelectorAll( '.fwpp-src' ).forEach( function ( el ) {
+				el.hidden = ! el.classList.contains( 'fwpp-src--' + type );
+			} );
+		};
+		form.source_type.addEventListener( 'change', sync );
+		form.source_taxonomy.addEventListener( 'change', function () {
+			form.source_term.innerHTML = termOptions( form.source_taxonomy.value, 0 );
+		} );
+		var loadPosts = function () {
+			var type = form.source_post_type.value;
+			var selected = form.source_post.getAttribute( 'data-selected' ) || '0';
+			form.source_post.innerHTML = '<option value="0">— Record —</option>';
+			if ( ! type ) {
+				return;
+			}
+			api( 'posts?post_type=' + encodeURIComponent( type ) ).then( function ( list ) {
+				form.source_post.innerHTML = '<option value="0">— Record —</option>' + ( list || [] ).map( function ( p ) {
+					return '<option value="' + p.id + '"' + ( String( p.id ) === String( selected ) ? ' selected' : '' ) + '>' + esc( p.title ) + '</option>';
+				} ).join( '' );
+			} );
+		};
+		form.source_post_type.addEventListener( 'change', function () {
+			form.source_post.setAttribute( 'data-selected', '0' );
+			loadPosts();
+		} );
+		loadPosts();
+		sync();
+	}
+
+	function sourcePayload( form ) {
+		return {
+			source_type: form.source_type.value,
+			source_taxonomy: form.source_taxonomy.value,
+			source_term: parseInt( form.source_term.value, 10 ) || 0,
+			source_parent: parseInt( form.source_parent.value, 10 ) || 0,
+			source_post: parseInt( form.source_post.value, 10 ) || 0,
+			product_id: form.product_id ? parseInt( form.product_id.value, 10 ) || 0 : 0,
+		};
+	}
+
+	function itemLabel( i ) {
+		var prefix = i.product || i.source_post_title;
+		return ( prefix ? prefix + ' · ' : '' ) + i.title;
+	}
+
+	function seriesLine( stats ) {
+		if ( ! stats ) {
+			return '';
+		}
+		var w = stats.wp || {};
+		var html = '<small class="fwpp-series">WP: ' + w.total + ' total · +' + w.published + ' new · ' + w.updated + ' updated' +
+			( w.scheduled ? ' · ' + w.scheduled + ' scheduled' : '' ) + ( w.drafts ? ' · ' + w.drafts + ' drafts' : '' );
+		if ( stats.social ) {
+			var sc = stats.social;
+			html += '<br>Social: ' + sc.published + ' published · ' + sc.scheduled + ' scheduled · ' + sc.waiting + ' waiting · ' + sc.failed + ' failed';
+		}
+		return html + '</small>';
+	}
+
+	var ACTION_LABEL = { published: 'Published', updated: 'Updated', scheduled: 'Scheduled' };
+
+	function socialBadges( list ) {
+		var counts = {};
+		( list || [] ).forEach( function ( e ) {
+			counts[ e.status ] = ( counts[ e.status ] || 0 ) + 1;
+		} );
+		return Object.keys( counts ).map( function ( k ) {
+			return '<span class="fwpp-sbadge fwpp-sbadge--' + esc( k ) + '">' + esc( k ) + ' ' + counts[ k ] + '</span>';
+		} ).join( ' ' );
+	}
+
+	function seriesBlock( plan ) {
+		var series = state.items.filter( function ( i ) {
+			return i.source_type && String( i.plan_id ) === String( plan.id );
+		} );
+		if ( ! series.length ) {
+			return '';
+		}
+		return '<div class="fwpp-series-list">' + series.map( function ( it ) {
+			var mats = ( it.series && it.series.materials ) || [];
+			return '<details class="fwpp-series-item"><summary><strong>' + esc( it.title ) + '</strong> — ' + mats.length + ' materials in period</summary>' +
+				( mats.length ? '<table class="widefat striped fwpp-materials"><thead><tr><th>Date</th><th>Material</th><th>Site</th><th>Social</th></tr></thead><tbody>' +
+					mats.map( function ( m ) {
+						return '<tr><td>' + esc( m.date ) + '</td><td><a href="' + esc( m.edit_url ) + '" target="_blank">' + esc( m.title ) + '</a> <span class="fwpp-type">' + esc( m.type ) + '</span></td>' +
+							'<td>' + ( m.action ? '<span class="fwpp-badge fwpp-badge--' + esc( m.action ) + '">' + esc( ACTION_LABEL[ m.action ] || m.action ) + '</span>' : '—' ) + '</td>' +
+							'<td>' + ( socialBadges( m.social ) || '—' ) + '</td></tr>';
+					} ).join( '' ) + '</tbody></table>' : '<p class="description">Nothing published, updated or scheduled in this period.</p>' ) +
+				'</details>';
+		} ).join( '' ) + '</div>';
+	}
+
+	function materialEvents() {
+		var out = [];
+		state.items.forEach( function ( it ) {
+			if ( ! it.source_type || ! it.series ) {
+				return;
+			}
+			if ( state.selectedPlanId && it.plan_id !== state.selectedPlanId ) {
+				return;
+			}
+			var short = it.title.replace( /^Series:\s*/i, '' );
+			( it.series.materials || [] ).forEach( function ( m ) {
+				var failed = ( m.social || [] ).some( function ( e ) { return e.status === 'failed'; } );
+				out.push( {
+					id: 'mat-' + it.id + '-' + m.id,
+					title: short + ' · ' + m.title,
+					start: m.date,
+					allDay: true,
+					order: 2,
+					url: m.edit_url,
+					classNames: [ 'fwpp-mat-event', 'fwpp-mat-event--' + ( failed ? 'failed' : ( m.action || 'social' ) ) ],
+				} );
+			} );
+		} );
+		return out;
+	}
+
+	function funnelTable( funnel ) {
+		if ( ! funnel ) {
+			return '<p class="description">No series bound to this plan. Add an Item with a series source.</p>';
+		}
+		var row = function ( title, wp, sc ) {
+			sc = sc || {};
+			return '<tr><td>' + title + '</td><td>' + ( wp.total || 0 ) + '</td><td>' + ( wp.published || 0 ) + '</td><td>' + ( wp.updated || 0 ) + '</td>' +
+				'<td>' + ( sc.published || 0 ) + '</td><td>' + ( sc.scheduled || 0 ) + '</td><td>' + ( sc.waiting || 0 ) + '</td><td>' + ( sc.failed || 0 ) + '</td></tr>';
+		};
+		return '<table class="wp-list-table widefat striped fwpp-funnel"><thead><tr><th>Series</th><th>Total</th><th>New</th><th>Updated</th><th>Social ✓</th><th>Scheduled</th><th>Waiting</th><th>Failed</th></tr></thead><tbody>' +
+			funnel.rows.map( function ( r ) { return row( esc( r.title ), r.wp, r.social ); } ).join( '' ) +
+			( funnel.rows.length > 1 ? row( '<strong>Total</strong>', funnel.totals.wp, funnel.totals.social ) : '' ) +
+			'</tbody></table>';
 	}
 
 	function itemForm( item ) {
@@ -119,12 +408,18 @@
 			'<label class="fwpp-full">Title<input type="text" name="title" required value="' + esc( item.title || '' ) + '"></label>' +
 			'<label>Project<select name="project_id">' + projectOptions( item.project_id || 0 ) + '</select></label>' +
 			'<label>Plan<select name="plan_id">' + planOptions( item.plan_id || 0, item.project_id ) + '</select></label>' +
+			'<label class="fwpp-full">Product<select name="product_id"><option value="0">— None —</option>' + state.products.map( function ( pr ) {
+				return '<option value="' + pr.id + '"' + ( String( pr.id ) === String( item.product_id ) ? ' selected' : '' ) + '>' + esc( pr.name ) + ' (' + esc( pr.slug ) + ')</option>';
+			} ).join( '' ) + '</select></label>' +
 			'<label>Type<select name="type">' + selectOptions( state.meta.item_types, item.type || 'strategy-task' ) + '</select></label>' +
-			'<label>Status<select name="status">' + selectOptions( state.meta.item_statuses, item.status || 'idea' ) + '</select></label>' +
+			'<label>Status<select name="status"' + ( item.auto_status ? ' disabled' : '' ) + '>' + selectOptions( state.meta.item_statuses, item.status || 'idea' ) + '</select>' +
+			( item.auto_status ? '<small>Series: set automatically from the plan dates</small>' : '' ) + '</label>' +
 			'<label>Due date<input type="date" name="due_date" value="' + esc( item.due_date || '' ) + '"></label>' +
-			'<label class="fwpp-full">Platforms' + platformCheckboxes( item.platforms || [] ) + '</label>' +
+			sourceFields( item ) +
+			platformCheckboxes( item.platforms || [] ) +
 			'<label class="fwpp-full">Notes<textarea name="notes" rows="4">' + esc( item.notes || '' ) + '</textarea></label>' +
 			'</div>' +
+			( item.series ? '<p>' + seriesLine( item.series ) + '</p>' : '' ) +
 			( item.google_synced ? '<p><span class="fwpp-badge fwpp-badge--ready">Synced to Google</span></p>' : '' ) +
 			( item.google_url ? '<p><a class="button button-secondary" href="' + esc( item.google_url ) + '" target="_blank" rel="noopener">' + esc( fwppPlanner.i18n.addGoogle ) + '</a></p>' : '' ) +
 			'<div class="fwpp-modal__actions">' +
@@ -148,6 +443,15 @@
 			'<label>End date<input type="date" name="end_date" value="' + esc( plan.end_date || '' ) + '"><small>Auto-calculated if empty</small></label>' +
 			'<label class="fwpp-full">Notes<textarea name="notes" rows="3">' + esc( plan.notes || '' ) + '</textarea></label>' +
 			'</div>' +
+			'<h3 class="fwpp-section">3T5F</h3>' +
+			'<div class="fwpp-form-grid">' +
+			'<label class="fwpp-full">Goal metric (outcome) <a href="edit-tags.php?taxonomy=fwpp_metric&amp;post_type=fwpp_plan" target="_blank">Edit list</a><select name="metric">' + metricOptions( plan.metric || '' ) + '</select></label>' +
+			'<label>T1 Target<input type="number" min="0" name="target" value="' + esc( plan.target == null ? '' : plan.target ) + '"></label>' +
+			'<label>F1 Fact<input type="number" min="0" name="fact" value="' + esc( plan.fact == null ? '' : plan.fact ) + '"><small>Manual until a metric provider is connected</small></label>' +
+			[ 0, 1, 2 ].map( function ( i ) {
+				return '<label class="fwpp-full">T3 Highlight ' + ( i + 1 ) + '<input type="text" name="highlight_' + i + '" value="' + esc( ( plan.highlights || [] )[ i ] || '' ) + '"></label>';
+			} ).join( '' ) +
+			'</div>' +
 			'<div class="fwpp-modal__actions">' +
 			( plan.id ? '<button type="button" class="button button-link-delete fwpp-delete">Delete</button>' : '' ) +
 			'<button type="button" class="button fwpp-cancel">Cancel</button>' +
@@ -167,6 +471,8 @@
 		modal.hidden = false;
 		modal.innerHTML = '<div class="fwpp-modal__dialog"><h2>' + esc( title ) + '</h2>' + html + '</div>';
 		modal.querySelector( '.fwpp-cancel' ).addEventListener( 'click', closeModal );
+		bindSourceFields( modal.querySelector( 'form' ) );
+		bindProjectForm();
 		modal.addEventListener( 'click', function ( e ) {
 			if ( e.target === modal ) {
 				closeModal();
@@ -203,6 +509,7 @@
 					notes: form.notes.value,
 					platforms: getPlatforms( form ),
 				};
+				Object.assign( payload, sourcePayload( form ) );
 				var req = item && item.id
 					? api( 'items/' + item.id, { method: 'PUT', body: payload } )
 					: api( 'items', { method: 'POST', body: payload } );
@@ -229,6 +536,10 @@
 					start_date: form.start_date.value,
 					end_date: form.end_date.value,
 					notes: form.notes.value,
+					metric: form.metric.value,
+					target: form.target.value,
+					fact: form.fact.value,
+					highlights: [ form.highlight_0.value, form.highlight_1.value, form.highlight_2.value ],
 				};
 				var req = plan && plan.id
 					? api( 'plans/' + plan.id, { method: 'PUT', body: payload } )
@@ -258,15 +569,42 @@
 			'<div class="fwpp-stat"><strong>' + state.calendars.length + '</strong><span>Calendars</span></div>' +
 			'</div>';
 
+		var goalEl = document.getElementById( 'fwpp-current-goal' );
+		if ( goalEl ) {
+			var today = new Date().toISOString().slice( 0, 10 );
+			goalEl.innerHTML = state.projects.map( function ( project ) {
+				var own = activePlans.filter( function ( p ) {
+					return String( p.project_id ) === String( project.id ) && p.metric;
+				} );
+				var current = own.find( function ( p ) { return p.start_date <= today && p.end_date >= today; } ) ||
+					own.sort( function ( a, b ) { return a.start_date < b.start_date ? -1 : 1; } )[ 0 ];
+				var html = '<div class="fwpp-project-goal"><h2>' + esc( project.title ) + '</h2>';
+				var entities = project.project_type === 'entities' ? '<div class="fwpp-entities" data-project="' + project.id + '"></div>' : '';
+				if ( ! current ) {
+					return html + ( entities || '<p class="description">No active plan with a goal metric. <a href="admin.php?page=fwpp-plans">Set T1 on a plan →</a></p>' ) + '</div>';
+				}
+				var label = ( state.meta.goal_metrics || {} )[ current.metric ] || current.metric;
+				return html + reportCard( current ) +
+					'<h4>' + esc( label ) + ' — weekly trend</h4>' + trendChart( current.metric, 'weekly', project.id ) + entities + '</div>';
+			} ).join( '' );
+			goalEl.querySelectorAll( '.fwpp-entities' ).forEach( function ( box ) {
+				var pr = state.projects.find( function ( x ) { return String( x.id ) === box.getAttribute( 'data-project' ); } );
+				if ( pr ) {
+					renderEntitiesPanel( box, pr );
+				}
+			} );
+		}
+
 		var quick = document.getElementById( 'fwpp-quick-add-form' );
 		if ( quick ) {
 			quick.innerHTML = itemForm( { project_id: state.projects[ 0 ] ? state.projects[ 0 ].id : 0, plan_id: activePlans[ 0 ] ? activePlans[ 0 ].id : 0 } );
+			bindSourceFields( quick.querySelector( 'form' ) );
 			quick.querySelector( 'form' ).addEventListener( 'submit', function ( e ) {
 				e.preventDefault();
 				var f = e.target;
 				api( 'items', {
 					method: 'POST',
-					body: {
+					body: Object.assign( sourcePayload( f ), {
 						title: f.title.value.trim(),
 						project_id: parseInt( f.project_id.value, 10 ) || 0,
 						plan_id: parseInt( f.plan_id.value, 10 ) || 0,
@@ -275,7 +613,7 @@
 						due_date: f.due_date.value,
 						notes: f.notes.value,
 						platforms: getPlatforms( f ),
-					},
+					} ),
 				} ).then( refresh );
 			} );
 			var cancel = quick.querySelector( '.fwpp-cancel' );
@@ -289,6 +627,105 @@
 		}
 	}
 
+	function rowActions( cls, id ) {
+		return '<div class="row-actions"><span class="edit"><button type="button" class="button-link ' + cls + '" data-id="' + id + '">Edit</button></span></div>';
+	}
+
+	function projectForm( p ) {
+		p = p || {};
+		var type = p.project_type || 'goal';
+		return '<form class="fwpp-project-form"><div class="fwpp-form-grid">' +
+			'<label class="fwpp-full">Title<input type="text" name="title" required value="' + esc( p.title || '' ) + '"></label>' +
+			'<label>Project type<select name="project_type">' + selectOptions( state.meta.project_types, type ) + '</select></label>' +
+			'<label class="fwpp-entity-src"' + ( type === 'entities' ? '' : ' hidden' ) + '>Entities source<select name="entity_source">' + selectOptions( state.meta.entity_sources, p.entity_source || 'products' ) + '</select></label>' +
+			'<label class="fwpp-full">Notes<textarea name="notes" rows="4">' + esc( p.notes || '' ) + '</textarea></label>' +
+			'</div><div class="fwpp-modal__actions">' +
+			( p.id ? '<button type="button" class="button button-link-delete fwpp-delete">Delete</button>' : '' ) +
+			'<button type="button" class="button fwpp-cancel">Cancel</button><button type="submit" class="button button-primary">Save</button></div></form>';
+	}
+
+	function productPeriod() {
+		var today = new Date();
+		var iso = function ( d ) { return d.toISOString().slice( 0, 10 ); };
+		if ( state.productPeriod === '7d' ) {
+			return [ iso( new Date( Date.now() - 6 * 864e5 ) ), iso( today ) ];
+		}
+		if ( state.productPeriod === 'prev' ) {
+			var first = new Date( Date.UTC( today.getUTCFullYear(), today.getUTCMonth() - 1, 1 ) );
+			var last = new Date( Date.UTC( today.getUTCFullYear(), today.getUTCMonth(), 0 ) );
+			return [ iso( first ), iso( last ) ];
+		}
+		return [ iso( new Date( Date.now() - 29 * 864e5 ) ), iso( today ) ];
+	}
+
+	function renderEntitiesPanel( el, project ) {
+		state.entityPeriod = state.entityPeriod || {};
+		var key = project.id;
+		var current = state.entityPeriod[ key ] || '30d';
+		var saved = state.productPeriod;
+		state.productPeriod = current;
+		var period = productPeriod();
+		state.productPeriod = saved;
+		var tabs = [ [ '7d', 'Last 7 days' ], [ '30d', 'Last 30 days' ], [ 'prev', 'Previous month' ] ].map( function ( t ) {
+			return '<button type="button" class="button' + ( current === t[ 0 ] ? ' button-primary' : '' ) + ' fwpp-ent-period" data-p="' + t[ 0 ] + '">' + t[ 1 ] + '</button>';
+		} ).join( ' ' );
+		var srcLabel = ( state.meta.entity_sources || {} )[ project.entity_source ] || project.entity_source;
+		var manage = project.entity_source === 'products' ? ' <a class="page-title-action" href="edit-tags.php?taxonomy=fwpp_product&amp;post_type=fwpp_item">Manage products</a>' : '';
+		var head = '<h4>Entities — ' + esc( srcLabel ) + manage + '</h4><p>' + tabs + ' <span class="fwpp-type">' + period[ 0 ] + ' → ' + period[ 1 ] + '</span></p>';
+		var bind = function () {
+			el.querySelectorAll( '.fwpp-ent-period' ).forEach( function ( b ) {
+				b.addEventListener( 'click', function () {
+					state.entityPeriod[ key ] = b.getAttribute( 'data-p' );
+					renderEntitiesPanel( el, project );
+				} );
+			} );
+		};
+		el.innerHTML = head + '<p class="description">Loading…</p>';
+		bind();
+		api( 'projects/' + project.id + '/entities?start=' + period[ 0 ] + '&end=' + period[ 1 ] ).then( function ( data ) {
+			var list = data.entities || [];
+			if ( ! list.length ) {
+				el.innerHTML = head + '<p class="description">No entities in this source yet.</p>';
+				bind();
+				return;
+			}
+			var rows = list.map( function ( r ) {
+				var links = [];
+				if ( r.page_url ) { links.push( '<a href="' + esc( r.page_url ) + '" target="_blank">Page</a>' ); }
+				if ( r.wporg ) { links.push( '<a href="https://wordpress.org/plugins/' + esc( r.wporg ) + '/" target="_blank">WP.org</a>' ); }
+				if ( r.github ) { links.push( '<a href="' + esc( r.github ) + '" target="_blank">GitHub</a>' ); }
+				var types = Object.keys( r.by_type || {} ).map( function ( k ) {
+					var t = r.by_type[ k ];
+					return esc( t.label ) + ': +' + t.published + ( t.updated ? ' / ↻' + t.updated : '' ) + ( t.scheduled ? ' / ⏱' + t.scheduled : '' );
+				} ).join( '<br>' ) || '—';
+				var sc = r.social || {};
+				var tasks = ( r.tasks || [] ).map( function ( t ) {
+					return esc( t.due_date || '—' ) + ' · ' + esc( t.type_label ) + ' · ' + esc( t.title );
+				} ).join( '<br>' ) || '—';
+				return '<tr><td><strong>' + esc( r.name ) + '</strong> <code>' + esc( r.slug ) + '</code><br><small>' + links.join( ' · ' ) + '</small></td>' +
+					'<td>' + r.total + '<br><small class="fwpp-type">' + esc( ( r.linked || [] ).join( ', ' ) || 'no matching terms' ) + '</small></td>' +
+					'<td>' + types + '</td>' +
+					'<td><span class="fwpp-sbadge fwpp-sbadge--published">✓ ' + ( sc.published || 0 ) + '</span> <span class="fwpp-sbadge fwpp-sbadge--scheduled">⏱ ' + ( sc.scheduled || 0 ) + '</span> <span class="fwpp-sbadge fwpp-sbadge--waiting">… ' + ( sc.waiting || 0 ) + '</span> <span class="fwpp-sbadge fwpp-sbadge--failed">✗ ' + ( sc.failed || 0 ) + '</span></td>' +
+					'<td><small>' + tasks + '</small></td></tr>';
+			} ).join( '' );
+			el.innerHTML = head + '<table class="wp-list-table widefat striped"><thead><tr><th>Entity</th><th>Linked records</th><th>Site in period (new / updated / scheduled)</th><th>4WP Social</th><th>Tasks</th></tr></thead><tbody>' + rows + '</tbody></table>';
+			bind();
+		} ).catch( function () {
+			el.innerHTML = head + '<p class="description">Could not load entities.</p>';
+			bind();
+		} );
+	}
+
+	function bindProjectForm() {
+		var f = document.querySelector( '#fwpp-modal .fwpp-project-form' );
+		if ( ! f ) {
+			return;
+		}
+		f.project_type.addEventListener( 'change', function () {
+			f.querySelector( '.fwpp-entity-src' ).hidden = f.project_type.value !== 'entities';
+		} );
+	}
+
 	function renderProjects() {
 		var el = document.getElementById( 'fwpp-projects' );
 		if ( ! el ) {
@@ -296,20 +733,20 @@
 		}
 		el.innerHTML =
 			'<p><button type="button" class="button button-primary" id="fwpp-new-project">' + esc( fwppPlanner.i18n.newProject ) + '</button></p>' +
-			'<table class="fwpp-table"><thead><tr><th>Project</th><th>Plans</th><th>Items</th><th>ICS feed</th><th></th></tr></thead><tbody>' +
+			'<table class="wp-list-table widefat fixed striped"><thead><tr><th class="column-primary">Project</th><th>Plans</th><th>Items</th><th>ICS feed</th></tr></thead><tbody>' +
 			state.projects.map( function ( p ) {
-				return '<tr><td><strong>' + esc( p.title ) + '</strong><br><small>' + esc( ( p.notes || '' ).substring( 0, 60 ) ) + '</small></td>' +
+				return '<tr><td class="column-primary"><strong><button type="button" class="button-link row-title fwpp-edit-project" data-id="' + p.id + '">' + esc( p.title ) + '</button></strong><br><small>' + esc( ( p.notes || '' ).substring( 0, 80 ) ) + '</small>' +
+					rowActions( 'fwpp-edit-project', p.id ) + '</td>' +
 					'<td>' + p.plan_count + '</td><td>' + p.item_count + '</td>' +
-					'<td><code style="font-size:11px">' + esc( p.ics_url ) + '</code></td>' +
-					'<td><button type="button" class="button button-small fwpp-edit-project" data-id="' + p.id + '">Edit</button></td></tr>';
+					'<td><code style="font-size:11px">' + esc( p.ics_url ) + '</code></td></tr>';
 			} ).join( '' ) +
 			'</tbody></table>';
 
 		document.getElementById( 'fwpp-new-project' ).addEventListener( 'click', function () {
 			openModal( fwppPlanner.i18n.newProject,
-				'<form class="fwpp-project-form"><label>Title<input type="text" name="title" required></label><label>Notes<textarea name="notes" rows="3"></textarea></label><div class="fwpp-modal__actions"><button type="button" class="button fwpp-cancel">Cancel</button><button type="submit" class="button button-primary">Save</button></div></form>',
+				projectForm( null ),
 				function ( f ) {
-					api( 'projects', { method: 'POST', body: { title: f.title.value, notes: f.notes.value } } ).then( refresh ).then( closeModal );
+					api( 'projects', { method: 'POST', body: { title: f.title.value, notes: f.notes.value, project_type: f.project_type.value, entity_source: f.entity_source.value } } ).then( refresh ).then( closeModal );
 				}
 			);
 		} );
@@ -318,9 +755,9 @@
 			btn.addEventListener( 'click', function () {
 				var p = state.projects.find( function ( x ) { return String( x.id ) === btn.getAttribute( 'data-id' ); } );
 				openModal( p.title,
-					'<form class="fwpp-project-form"><label>Title<input type="text" name="title" required value="' + esc( p.title ) + '"></label><label>Notes<textarea name="notes" rows="3">' + esc( p.notes || '' ) + '</textarea></label><div class="fwpp-modal__actions"><button type="button" class="button button-link-delete fwpp-delete">Delete</button><button type="button" class="button fwpp-cancel">Cancel</button><button type="submit" class="button button-primary">Save</button></div></form>',
+					projectForm( p ),
 					function ( f ) {
-						api( 'projects/' + p.id, { method: 'PUT', body: { title: f.title.value, notes: f.notes.value } } ).then( refresh ).then( closeModal );
+						api( 'projects/' + p.id, { method: 'PUT', body: { title: f.title.value, notes: f.notes.value, project_type: f.project_type.value, entity_source: f.entity_source.value } } ).then( refresh ).then( closeModal );
 					},
 					function () {
 						if ( confirm( fwppPlanner.i18n.confirmDel ) ) {
@@ -351,6 +788,11 @@
 				state.plans.map( function ( p ) {
 					return '<option value="' + p.id + '"' + ( state.selectedPlanId === p.id ? ' selected' : '' ) + '>' + esc( p.title ) + '</option>';
 				} ).join( '' ) +
+				'</select>' +
+				'<select id="fwpp-product-filter"><option value="0">All products</option>' +
+				state.products.map( function ( pr ) {
+					return '<option value="' + pr.id + '"' + ( state.selectedProductId === pr.id ? ' selected' : '' ) + '>' + esc( pr.name ) + '</option>';
+				} ).join( '' ) +
 				'</select>';
 
 			document.getElementById( 'fwpp-new-plan' ).addEventListener( 'click', function () { openPlanModal( null ); } );
@@ -364,15 +806,31 @@
 				state.selectedPlanId = parseInt( e.target.value, 10 ) || 0;
 				renderPlans();
 			} );
+			document.getElementById( 'fwpp-product-filter' ).addEventListener( 'change', function ( e ) {
+				state.selectedProductId = parseInt( e.target.value, 10 ) || 0;
+				if ( state.selectedProductId && state.planView === 'list' ) {
+					state.planView = 'month';
+				}
+				renderPlans();
+			} );
 		}
 
 		if ( state.planView === 'list' ) {
 			content.innerHTML =
-				'<table class="fwpp-table"><thead><tr><th>Plan</th><th>Project</th><th>Period</th><th>Dates</th><th>Status</th><th>Items</th><th></th></tr></thead><tbody>' +
+				'<table class="wp-list-table widefat fixed striped"><thead><tr><th class="column-primary">Plan</th><th>Period</th><th>Dates</th><th>Status</th><th>Metric</th><th>T1</th><th>F1</th><th>F2</th><th>T2</th><th>Items</th></tr></thead><tbody>' +
 				state.plans.map( function ( p ) {
-					return '<tr><td><strong>' + esc( p.title ) + '</strong></td><td>' + esc( p.project ) + '</td><td>' + esc( p.period_label ) + '</td>' +
+					var r = p.report || {};
+					return '<tr><td class="column-primary"><strong><button type="button" class="button-link row-title fwpp-edit-plan" data-id="' + p.id + '">' + esc( p.title ) + '</button></strong><br><small>' + esc( p.project ) + '</small>' +
+						rowActions( 'fwpp-edit-plan', p.id ) + '</td>' +
+						'<td>' + esc( p.period_label ) + '</td>' +
 						'<td>' + esc( p.start_date ) + ' → ' + esc( p.end_date ) + '</td><td><span class="fwpp-badge">' + esc( p.status_label ) + '</span></td>' +
-						'<td>' + p.item_count + '</td><td><button type="button" class="button button-small fwpp-edit-plan" data-id="' + p.id + '">Edit</button></td></tr>';
+						'<td>' + esc( r.metric_label || '—' ) + '</td>' +
+						'<td>' + num( r.t1_target ) + '</td><td>' + num( r.f1_fact ) + '</td><td>' + pct( r.f2_fact_qa ) + '</td><td>' + num( r.t2_record ) + '</td>' +
+						'<td>' + p.item_count + '</td></tr>' +
+						( function () {
+							var block = seriesBlock( p );
+							return block ? '<tr class="fwpp-plan-series"><td colspan="10">' + block + '</td></tr>' : '';
+						}() );
 				} ).join( '' ) +
 				'</tbody></table>';
 			content.querySelectorAll( '.fwpp-edit-plan' ).forEach( function ( btn ) {
@@ -391,8 +849,33 @@
 			if ( state.selectedPlanId && i.plan_id !== state.selectedPlanId ) {
 				return false;
 			}
+			if ( state.selectedProductId && i.product_id !== state.selectedProductId ) {
+				return false;
+			}
 			return true;
 		} );
+
+		if ( state.selectedProductId && ! state.productEvents[ state.selectedProductId ] ) {
+			content.innerHTML = '<p>Loading product events…</p>';
+			var from = new Date( Date.now() - 90 * 864e5 ).toISOString().slice( 0, 10 );
+			var to = new Date( Date.now() + 90 * 864e5 ).toISOString().slice( 0, 10 );
+			api( 'products/' + state.selectedProductId + '/report?start=' + from + '&end=' + to ).then( function ( r ) {
+				state.productEvents[ state.selectedProductId ] = ( r.materials || [] ).map( function ( m ) {
+					var failed = ( m.social || [] ).some( function ( e ) { return e.status === 'failed'; } );
+					return {
+						id: 'prod-' + m.id,
+						title: r.product.name + ' · ' + m.title,
+						start: m.date,
+						allDay: true,
+						order: 2,
+						url: m.edit_url,
+						classNames: [ 'fwpp-mat-event', 'fwpp-mat-event--' + ( failed ? 'failed' : ( m.action || 'social' ) ) ],
+					};
+				} );
+				renderPlans();
+			} );
+			return;
+		}
 
 		content.innerHTML = '<div id="fwpp-plan-calendar" style="min-height:640px"></div>';
 
@@ -407,20 +890,32 @@
 
 		var calEl = document.getElementById( 'fwpp-plan-calendar' );
 		state.calendarInstance = new FullCalendar.Calendar( calEl, {
-			initialView: state.planView === 'week' ? 'timeGridWeek' : 'dayGridMonth',
+			initialView: state.planView === 'week' ? 'dayGridWeek' : 'dayGridMonth',
+			firstDay: 1,
 			headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
 			height: 'auto',
-			events: filteredItems.map( function ( i ) {
+			eventOrder: 'order,start,title',
+			events: ( state.selectedProductId ? state.productEvents[ state.selectedProductId ] || [] : planEvents().concat( materialEvents() ) ).concat( filteredItems.map( function ( i ) {
 				return {
 					id: String( i.id ),
-					title: i.title,
+					title: ( i.type_label ? '[' + i.type_label + '] ' : '' ) + itemLabel( i ),
 					start: i.due_date,
 					allDay: true,
 					extendedProps: i,
+					order: 1,
 					backgroundColor: i.status === 'done' || i.status === 'published' ? '#646970' : '#2271b1',
 				};
-			} ),
+			} ) ),
 			eventClick: function ( info ) {
+				if ( info.event.url ) {
+					info.jsEvent.preventDefault();
+					window.open( info.event.url, '_blank' );
+					return;
+				}
+				if ( info.event.extendedProps.fwppPlan ) {
+					openPlanModal( info.event.extendedProps.fwppPlan );
+					return;
+				}
 				openItemModal( info.event.extendedProps );
 			},
 			dateClick: function ( info ) {
@@ -428,6 +923,37 @@
 			},
 		} );
 		state.calendarInstance.render();
+	}
+
+	function addDay( ymd ) {
+		var d = new Date( ymd + 'T00:00:00Z' );
+		d.setUTCDate( d.getUTCDate() + 1 );
+		return d.toISOString().slice( 0, 10 );
+	}
+
+	function planEvents() {
+		return state.plans.filter( function ( p ) {
+			if ( ! p.start_date || ! p.end_date ) {
+				return false;
+			}
+			return ! state.selectedPlanId || p.id === state.selectedPlanId;
+		} ).map( function ( p ) {
+			var r = p.report || {};
+			var label = p.title;
+			if ( r.metric_label ) {
+				label += ' · T1 ' + num( r.t1_target ) + ' · F1 ' + num( r.f1_fact ) + ( r.f2_fact_qa !== null && r.f2_fact_qa !== undefined ? ' (' + r.f2_fact_qa + '%)' : '' ) + ' · T2 ' + num( r.t2_record );
+			}
+			return {
+				id: 'plan-' + p.id,
+				title: label,
+				start: p.start_date,
+				end: addDay( p.end_date ),
+				allDay: true,
+				order: 0,
+				classNames: [ 'fwpp-plan-event', 'fwpp-plan-event--' + p.status ],
+				extendedProps: { fwppPlan: p },
+			};
+		} );
 	}
 
 	function renderItems() {
@@ -440,6 +966,14 @@
 		if ( toolbar ) {
 			toolbar.innerHTML =
 				'<button type="button" class="button button-primary" id="fwpp-new-item">' + esc( fwppPlanner.i18n.newItem ) + '</button>' +
+				'<select id="fwpp-new-series"><option value="">+ Item from series…</option>' + state.sources.taxonomies.map( function ( t ) {
+					return '<optgroup label="' + esc( t.label ) + '">' + t.terms.map( function ( term ) {
+						var used = state.items.some( function ( i ) {
+							return i.source_type === 'taxonomy' && i.source_taxonomy === t.name && String( i.source_term ) === String( term.id );
+						} );
+						return '<option value="' + esc( t.name ) + ':' + term.id + '">' + esc( term.name ) + ' (' + term.count + ')' + ( used ? ' ✓' : '' ) + '</option>';
+					} ).join( '' ) + '</optgroup>';
+				} ).join( '' ) + '</select>' +
 				'<select id="fwpp-filter-project"><option value="0">All projects</option>' + state.projects.map( function ( p ) {
 					return '<option value="' + p.id + '">' + esc( p.title ) + '</option>';
 				} ).join( '' ) + '</select>' +
@@ -447,6 +981,27 @@
 					return '<option value="' + p.id + '">' + esc( p.title ) + '</option>';
 				} ).join( '' ) + '</select>';
 			document.getElementById( 'fwpp-new-item' ).addEventListener( 'click', function () { openItemModal( null ); } );
+			document.getElementById( 'fwpp-new-series' ).addEventListener( 'change', function ( e ) {
+				var parts = e.target.value.split( ':' );
+				e.target.value = '';
+				if ( parts.length !== 2 ) {
+					return;
+				}
+				var tax = state.sources.taxonomies.find( function ( t ) { return t.name === parts[ 0 ]; } );
+				var term = tax && tax.terms.find( function ( x ) { return String( x.id ) === parts[ 1 ]; } );
+				var projectSel = document.getElementById( 'fwpp-filter-project' );
+				var planSel = document.getElementById( 'fwpp-filter-plan' );
+				openItemModal( {
+					title: 'Series: ' + ( term ? term.name : '' ),
+					type: 'series',
+					status: 'planned',
+					project_id: projectSel && projectSel.value !== '0' ? parseInt( projectSel.value, 10 ) : ( state.projects[ 0 ] ? state.projects[ 0 ].id : 0 ),
+					plan_id: planSel && planSel.value !== '0' ? parseInt( planSel.value, 10 ) : 0,
+					source_type: 'taxonomy',
+					source_taxonomy: parts[ 0 ],
+					source_term: parseInt( parts[ 1 ], 10 ),
+				} );
+			} );
 			toolbar.querySelector( '#fwpp-filter-project' ).addEventListener( 'change', renderItemsBoard );
 			toolbar.querySelector( '#fwpp-filter-plan' ).addEventListener( 'change', renderItemsBoard );
 		}
@@ -476,8 +1031,8 @@
 			var col = items.filter( function ( i ) { return i.status === status; } );
 			return '<div class="fwpp-column"><h3>' + esc( state.meta.item_statuses[ status ] ) + ' (' + col.length + ')</h3>' +
 				col.map( function ( item ) {
-					return '<div class="fwpp-card" data-id="' + item.id + '"><strong>' + esc( item.title ) + '</strong><small>' + esc( item.project ) + ( item.plan ? ' · ' + esc( item.plan ) : '' ) + '</small>' +
-						( item.due_date ? '<small><br>' + esc( item.due_date ) + '</small>' : '' ) + '</div>';
+					return '<div class="fwpp-card" data-id="' + item.id + '"><strong>' + esc( itemLabel( item ) ) + '</strong><small class="fwpp-type">' + esc( item.type_label || '' ) + '</small><br><small>' + esc( item.project ) + ( item.plan ? ' · ' + esc( item.plan ) : '' ) + '</small>' +
+						( item.due_date ? '<small><br>' + esc( item.due_date ) + '</small>' : '' ) + seriesLine( item.series ) + '</div>';
 				} ).join( '' ) + '</div>';
 		} ).join( '' ) + '</div>';
 

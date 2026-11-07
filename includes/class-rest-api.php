@@ -78,6 +78,9 @@ final class Rest_API {
 							'platforms'      => Item_Meta::PLATFORMS,
 							'plan_periods'   => Plan_Meta::PERIODS,
 							'plan_statuses'  => Plan_Meta::STATUSES,
+							'goal_metrics'   => Plan_Meta::goal_metrics(),
+							'project_types'  => Entities::TYPES,
+							'entity_sources' => Entities::sources(),
 							'calendar_providers' => Calendars::PROVIDERS,
 						),
 						200
@@ -158,6 +161,107 @@ final class Rest_API {
 				),
 			)
 		);
+
+		register_rest_route(
+			'fwpp/v1',
+			'/projects/(?P<id>\d+)/entities',
+			array(
+				'methods'             => 'GET',
+				'callback'            => static function ( \WP_REST_Request $request ): \WP_REST_Response {
+					$start = sanitize_text_field( (string) $request->get_param( 'start' ) );
+					$end   = sanitize_text_field( (string) $request->get_param( 'end' ) );
+					if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $start ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $end ) ) {
+						$end   = wp_date( 'Y-m-d' );
+						$start = wp_date( 'Y-m-d', strtotime( '-29 days' ) );
+					}
+					$source = (string) get_post_meta( (int) $request['id'], '_fwpp_entity_source', true ) ?: 'products';
+					return new \WP_REST_Response(
+						array(
+							'source'   => $source,
+							'start'    => $start,
+							'end'      => $end,
+							'entities' => Entities::reports( $source, $start, $end ),
+						),
+						200
+					);
+				},
+				'permission_callback' => array( self::class, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			'fwpp/v1',
+			'/products',
+			array(
+				'methods'             => 'GET',
+				'callback'            => static function (): \WP_REST_Response {
+					return new \WP_REST_Response( Products::all(), 200 );
+				},
+				'permission_callback' => array( self::class, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			'fwpp/v1',
+			'/products/(?P<id>\d+)/report',
+			array(
+				'methods'             => 'GET',
+				'callback'            => static function ( \WP_REST_Request $request ): \WP_REST_Response {
+					$start = sanitize_text_field( (string) $request->get_param( 'start' ) );
+					$end   = sanitize_text_field( (string) $request->get_param( 'end' ) );
+					if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $start ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $end ) ) {
+						$end   = wp_date( 'Y-m-d' );
+						$start = wp_date( 'Y-m-d', strtotime( '-29 days' ) );
+					}
+					$report = Products::report( (int) $request['id'], $start, $end );
+					return $report ? new \WP_REST_Response( $report, 200 ) : new \WP_REST_Response( array( 'message' => 'Not found.' ), 404 );
+				},
+				'permission_callback' => array( self::class, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			'fwpp/v1',
+			'/posts',
+			array(
+				'methods'             => 'GET',
+				'callback'            => static function ( \WP_REST_Request $request ): \WP_REST_Response {
+					return new \WP_REST_Response( Series_Stats::posts_of_type( sanitize_key( (string) $request->get_param( 'post_type' ) ) ), 200 );
+				},
+				'permission_callback' => array( self::class, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			'fwpp/v1',
+			'/sources',
+			array(
+				'methods'             => 'GET',
+				'callback'            => static function (): \WP_REST_Response {
+					return new \WP_REST_Response( Series_Stats::sources(), 200 );
+				},
+				'permission_callback' => array( self::class, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			'fwpp/v1',
+			'/plans/(?P<id>\d+)/report',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( self::class, 'get_plan_report' ),
+				'permission_callback' => array( self::class, 'can_manage' ),
+			)
+		);
+	}
+
+	public static function get_plan_report( \WP_REST_Request $request ): \WP_REST_Response {
+		$id   = (int) $request['id'];
+		$post = get_post( $id );
+		if ( ! $post || Post_Types::PLAN !== $post->post_type ) {
+			return new \WP_REST_Response( array( 'message' => 'Not found.' ), 404 );
+		}
+		return new \WP_REST_Response( Plan_Meta::report( $id ), 200 );
 	}
 
 	private static function register_item_routes(): void {
@@ -347,6 +451,8 @@ final class Rest_API {
 			return new \WP_REST_Response( array( 'message' => $id->get_error_message() ), 500 );
 		}
 
+		self::save_project_meta( (int) $id, $request );
+
 		return new \WP_REST_Response( self::format_project( get_post( $id ) ), 201 );
 	}
 
@@ -365,7 +471,21 @@ final class Rest_API {
 			)
 		);
 
+		self::save_project_meta( $id, $request );
+
 		return new \WP_REST_Response( self::format_project( get_post( $id ) ), 200 );
+	}
+
+	private static function save_project_meta( int $id, \WP_REST_Request $request ): void {
+		$type = $request->get_param( 'project_type' );
+		if ( null !== $type ) {
+			$type = sanitize_key( (string) $type );
+			update_post_meta( $id, '_fwpp_project_type', array_key_exists( $type, Entities::TYPES ) ? $type : 'goal' );
+		}
+		$source = $request->get_param( 'entity_source' );
+		if ( null !== $source ) {
+			update_post_meta( $id, '_fwpp_entity_source', Entities::sanitize_source( sanitize_text_field( (string) $source ) ) );
+		}
 	}
 
 	public static function delete_project( \WP_REST_Request $request ): \WP_REST_Response {
@@ -434,6 +554,10 @@ final class Rest_API {
 				'start_date' => (string) ( $request->get_param( 'start_date' ) ?: gmdate( 'Y-m-d' ) ),
 				'end_date'   => (string) $request->get_param( 'end_date' ),
 				'status'     => (string) ( $request->get_param( 'status' ) ?: 'active' ),
+				'metric'     => $request->get_param( 'metric' ),
+				'target'     => $request->get_param( 'target' ),
+				'fact'       => $request->get_param( 'fact' ),
+				'highlights' => $request->get_param( 'highlights' ),
 			)
 		);
 
@@ -464,6 +588,10 @@ final class Rest_API {
 				'start_date' => $request->get_param( 'start_date' ),
 				'end_date'   => $request->get_param( 'end_date' ),
 				'status'     => $request->get_param( 'status' ),
+				'metric'     => $request->get_param( 'metric' ),
+				'target'     => $request->get_param( 'target' ),
+				'fact'       => $request->get_param( 'fact' ),
+				'highlights' => $request->get_param( 'highlights' ),
 			)
 		);
 
@@ -548,6 +676,12 @@ final class Rest_API {
 				'due_date'   => (string) $request->get_param( 'due_date' ),
 				'platforms'  => (array) $request->get_param( 'platforms' ),
 				'links'      => (array) $request->get_param( 'links' ),
+				'source_type'     => $request->get_param( 'source_type' ),
+				'source_taxonomy' => $request->get_param( 'source_taxonomy' ),
+				'source_term'     => $request->get_param( 'source_term' ),
+				'source_parent'   => $request->get_param( 'source_parent' ),
+				'source_post'     => $request->get_param( 'source_post' ),
+				'product_id'      => $request->get_param( 'product_id' ),
 			)
 		);
 
@@ -582,6 +716,12 @@ final class Rest_API {
 				'due_date'   => $request->get_param( 'due_date' ),
 				'platforms'  => $request->get_param( 'platforms' ),
 				'links'      => $request->get_param( 'links' ),
+				'source_type'     => $request->get_param( 'source_type' ),
+				'source_taxonomy' => $request->get_param( 'source_taxonomy' ),
+				'source_term'     => $request->get_param( 'source_term' ),
+				'source_parent'   => $request->get_param( 'source_parent' ),
+				'source_post'     => $request->get_param( 'source_post' ),
+				'product_id'      => $request->get_param( 'product_id' ),
 			)
 		);
 
@@ -670,6 +810,8 @@ final class Rest_API {
 			'item_count' => $item_count,
 			'plan_count' => $plan_count,
 			'ics_url'    => Calendars::ics_url( (int) $post->ID ),
+			'project_type'  => (string) get_post_meta( $post->ID, '_fwpp_project_type', true ) ?: 'goal',
+			'entity_source' => (string) get_post_meta( $post->ID, '_fwpp_entity_source', true ) ?: 'products',
 		);
 	}
 }

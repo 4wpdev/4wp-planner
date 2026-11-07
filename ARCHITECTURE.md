@@ -51,7 +51,8 @@ Project 1 ── * Plan 1 ── * Item *
 ## REST API (`fwpp/v1`)
 
 - `/projects`, `/projects/{id}`
-- `/plans`, `/plans/{id}`
+- `/plans`, `/plans/{id}` — fields: `metric`, `target` (T1), `fact` (F1), `highlights` (T3)
+- `/plans/{id}/report` — 3T5F: T1–T3, F1–F2 (F3–F5 = null until metric providers)
 - `/items`, `/items/{id}` — filters: `project_id`, `plan_id`
 - `/calendars`, `/calendars/{id}`
 - `/insights`
@@ -70,6 +71,10 @@ includes/
   class-admin.php           Admin menu + screens
   class-plugin.php          Bootstrap, activation seed
 ```
+
+## 3T5F (0.4.0)
+
+See `docs/STRATEGY.md`, `docs/THREEFIVE.md`. Metric registry: `Plan_Meta::metrics()` + filter `forwp_planner_metrics`; goal (T1) only on `kind = outcome`. T2 = max F1 among closed plans with same period + metric.
 
 ## Roadmap (post-MVP)
 

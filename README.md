@@ -39,4 +39,6 @@ Demo data seeds on first activation (project, weekly plan, 3 items, 1 calendar c
 
 ## Version
 
+0.4.0 — 3T5F MVP on Plans (T1, T2, T3, F1, F2; manual outcome metrics), UI fixes. See docs/STRATEGY.md.
+
 0.2.0 — architecture refactor: Plans entity, Calendars layer, views under Plans.

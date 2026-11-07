@@ -1,0 +1,407 @@
+<?php
+/**
+ * Products: taxonomy of released things (plugins, themes, services…).
+ *
+ * Identity = term slug. Any public record that has a term with the same slug
+ * in any of its taxonomies (tag, video-series, faq-category…) belongs to the product.
+ * Exact match only. No match → 0.
+ *
+ * @package ForWP\Planner
+ */
+
+namespace ForWP\Planner;
+
+defined( 'ABSPATH' ) || exit;
+
+final class Products {
+
+	public const TAXONOMY   = 'fwpp_product';
+	public const OPTION_TAG = 'fwpp_tag_post_types';
+
+	private const NONCE = 'fwpp_products_tags';
+
+	public static function boot(): void {
+		add_action( 'init', array( self::class, 'register' ), 11 );
+		add_action( 'init', array( self::class, 'attach_tags' ), 20 );
+		add_action( 'admin_init', array( self::class, 'save_tags_setting' ) );
+		add_action( self::TAXONOMY . '_pre_add_form', array( self::class, 'render_tags_setting' ) );
+		add_action( self::TAXONOMY . '_add_form_fields', array( self::class, 'add_fields' ) );
+		add_action( self::TAXONOMY . '_edit_form_fields', array( self::class, 'edit_fields' ) );
+		add_action( 'created_' . self::TAXONOMY, array( self::class, 'save' ) );
+		add_action( 'edited_' . self::TAXONOMY, array( self::class, 'save' ) );
+		add_filter( 'manage_edit-' . self::TAXONOMY . '_columns', array( self::class, 'columns' ) );
+		add_filter( 'manage_' . self::TAXONOMY . '_custom_column', array( self::class, 'column' ), 10, 3 );
+		add_filter( 'parent_file', array( self::class, 'parent_file' ) );
+		add_filter( 'submenu_file', array( self::class, 'submenu_file' ) );
+	}
+
+	public static function register(): void {
+		register_taxonomy(
+			self::TAXONOMY,
+			Post_Types::ITEM,
+			array(
+				'labels'            => array(
+					'name'          => __( 'Products', '4wp-planner' ),
+					'singular_name' => __( 'Product', '4wp-planner' ),
+					'add_new_item'  => __( 'Add product', '4wp-planner' ),
+					'edit_item'     => __( 'Edit product', '4wp-planner' ),
+					'search_items'  => __( 'Search products', '4wp-planner' ),
+					'not_found'     => __( 'No products.', '4wp-planner' ),
+				),
+				'public'            => false,
+				'show_ui'           => true,
+				'show_in_menu'      => false,
+				'show_in_nav_menus' => false,
+				'show_tagcloud'     => false,
+				'show_in_rest'      => false,
+				'hierarchical'      => false,
+				'rewrite'           => false,
+				'meta_box_cb'       => false,
+			)
+		);
+	}
+
+	public static function url(): string {
+		return admin_url( 'edit-tags.php?taxonomy=' . self::TAXONOMY . '&post_type=' . Post_Types::ITEM );
+	}
+
+	/* ---------- Classic tags for CPTs without them ---------- */
+
+	/**
+	 * @return string[]
+	 */
+	public static function tag_post_types(): array {
+		$list = get_option( self::OPTION_TAG, array() );
+		return is_array( $list ) ? array_values( array_filter( array_map( 'sanitize_key', $list ) ) ) : array();
+	}
+
+	public static function attach_tags(): void {
+		foreach ( self::tag_post_types() as $post_type ) {
+			if ( post_type_exists( $post_type ) ) {
+				register_taxonomy_for_object_type( 'post_tag', $post_type );
+			}
+		}
+	}
+
+	public static function render_tags_setting(): void {
+		$enabled = self::tag_post_types();
+		echo '<div class="form-wrap"><h2>' . esc_html__( 'Tags for post types', '4wp-planner' ) . '</h2>';
+		echo '<p>' . esc_html__( 'A record belongs to a product when it has a term with the same slug. Add classic tags to post types that have none.', '4wp-planner' ) . '</p>';
+		echo '<form method="post">';
+		wp_nonce_field( self::NONCE, 'fwpp_products_tags_nonce' );
+		echo '<input type="hidden" name="fwpp_products_tags_submit" value="1">';
+		foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $type ) {
+			if ( 'attachment' === $type->name ) {
+				continue;
+			}
+			$native = is_object_in_taxonomy( $type->name, 'post_tag' ) && ! in_array( $type->name, $enabled, true );
+			echo '<label style="display:block"><input type="checkbox" name="fwpp_tag_post_types[]" value="' . esc_attr( $type->name ) . '"' . checked( in_array( $type->name, $enabled, true ) || $native, true, false ) . disabled( $native, true, false ) . '> ' . esc_html( $type->labels->name ) . ' <code>' . esc_html( $type->name ) . '</code>' . ( $native ? ' — ' . esc_html__( 'has tags', '4wp-planner' ) : '' ) . '</label>';
+		}
+		submit_button( __( 'Save tag settings', '4wp-planner' ), 'secondary', 'submit', false );
+		echo '</form><hr></div>';
+	}
+
+	public static function save_tags_setting(): void {
+		if ( empty( $_POST['fwpp_products_tags_submit'] ) ) {
+			return;
+		}
+		if ( ! isset( $_POST['fwpp_products_tags_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( (string) $_POST['fwpp_products_tags_nonce'] ) ), self::NONCE ) || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$list = isset( $_POST['fwpp_tag_post_types'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['fwpp_tag_post_types'] ) ) : array();
+		update_option( self::OPTION_TAG, array_values( array_filter( $list, 'post_type_exists' ) ), false );
+		wp_safe_redirect( self::url() );
+		exit;
+	}
+
+	/* ---------- Term fields ---------- */
+
+	/**
+	 * @return array{page_url: string, page_id: int, wporg: string, github: string}
+	 */
+	public static function meta( int $term_id ): array {
+		$url = (string) get_term_meta( $term_id, '_fwpp_page_url', true );
+		return array(
+			'page_url' => $url,
+			'page_id'  => '' !== $url ? (int) url_to_postid( $url ) : 0,
+			'wporg'    => (string) get_term_meta( $term_id, '_fwpp_wporg', true ),
+			'github'   => (string) get_term_meta( $term_id, '_fwpp_github', true ),
+		);
+	}
+
+	private static function fields(): array {
+		return array(
+			'fwpp_page_url' => array( __( 'Product page URL', '4wp-planner' ), 'https://4wp.dev/plugin/…' ),
+			'fwpp_wporg'    => array( __( 'WordPress.org slug', '4wp-planner' ), '4wp-faq' ),
+			'fwpp_github'   => array( __( 'GitHub repository URL', '4wp-planner' ), 'https://github.com/4wpdev/…' ),
+		);
+	}
+
+	public static function add_fields(): void {
+		wp_nonce_field( 'fwpp_product_save', 'fwpp_product_nonce' );
+		echo '<p class="description">' . esc_html__( 'Slug is the product identity: records with a term of the same slug (tag, video-series, FAQ category…) belong to it.', '4wp-planner' ) . '</p>';
+		foreach ( self::fields() as $name => $conf ) {
+			echo '<div class="form-field"><label for="' . esc_attr( $name ) . '">' . esc_html( $conf[0] ) . '</label><input type="text" name="' . esc_attr( $name ) . '" id="' . esc_attr( $name ) . '" placeholder="' . esc_attr( $conf[1] ) . '"></div>';
+		}
+	}
+
+	public static function edit_fields( \WP_Term $term ): void {
+		wp_nonce_field( 'fwpp_product_save', 'fwpp_product_nonce' );
+		$meta   = self::meta( $term->term_id );
+		$values = array(
+			'fwpp_page_url' => $meta['page_url'],
+			'fwpp_wporg'    => $meta['wporg'],
+			'fwpp_github'   => $meta['github'],
+		);
+		foreach ( self::fields() as $name => $conf ) {
+			echo '<tr class="form-field"><th scope="row"><label for="' . esc_attr( $name ) . '">' . esc_html( $conf[0] ) . '</label></th><td><input type="text" name="' . esc_attr( $name ) . '" id="' . esc_attr( $name ) . '" value="' . esc_attr( $values[ $name ] ) . '" placeholder="' . esc_attr( $conf[1] ) . '"></td></tr>';
+		}
+	}
+
+	public static function save( int $term_id ): void {
+		if ( ! isset( $_POST['fwpp_product_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( (string) $_POST['fwpp_product_nonce'] ) ), 'fwpp_product_save' ) || ! current_user_can( 'manage_categories' ) ) {
+			return;
+		}
+		$page   = isset( $_POST['fwpp_page_url'] ) ? esc_url_raw( wp_unslash( (string) $_POST['fwpp_page_url'] ) ) : '';
+		$wporg  = isset( $_POST['fwpp_wporg'] ) ? sanitize_title( wp_unslash( (string) $_POST['fwpp_wporg'] ) ) : '';
+		$github = isset( $_POST['fwpp_github'] ) ? esc_url_raw( wp_unslash( (string) $_POST['fwpp_github'] ) ) : '';
+		update_term_meta( $term_id, '_fwpp_page_url', $page );
+		update_term_meta( $term_id, '_fwpp_wporg', $wporg );
+		update_term_meta( $term_id, '_fwpp_github', $github );
+	}
+
+	public static function columns( array $columns ): array {
+		unset( $columns['posts'], $columns['description'] );
+		$columns['fwpp_links']     = __( 'Links', '4wp-planner' );
+		$columns['fwpp_materials'] = __( 'Linked records', '4wp-planner' );
+		return $columns;
+	}
+
+	/**
+	 * @param string $content Content.
+	 * @param string $column  Column.
+	 * @param int    $term_id Term id.
+	 */
+	public static function column( $content, $column, $term_id ): string {
+		$term = get_term( (int) $term_id, self::TAXONOMY );
+		if ( ! $term instanceof \WP_Term ) {
+			return (string) $content;
+		}
+		if ( 'fwpp_links' === $column ) {
+			$m     = self::meta( $term->term_id );
+			$links = array();
+			if ( $m['page_url'] ) {
+				$links[] = '<a href="' . esc_url( $m['page_url'] ) . '" target="_blank">' . esc_html__( 'Page', '4wp-planner' ) . '</a>';
+			}
+			if ( $m['wporg'] ) {
+				$links[] = '<a href="' . esc_url( 'https://wordpress.org/plugins/' . $m['wporg'] . '/' ) . '" target="_blank">WP.org</a>';
+			}
+			if ( $m['github'] ) {
+				$links[] = '<a href="' . esc_url( $m['github'] ) . '" target="_blank">GitHub</a>';
+			}
+			return $links ? implode( ' · ', $links ) : '—';
+		}
+		if ( 'fwpp_materials' === $column ) {
+			return (string) count( self::material_ids( $term->slug ) );
+		}
+		return (string) $content;
+	}
+
+	/* ---------- Matching ---------- */
+
+	/**
+	 * Terms with exactly this slug in any public taxonomy (except Planner's own).
+	 *
+	 * @return \WP_Term[]
+	 */
+	public static function matching_terms( string $slug ): array {
+		$taxonomies = array_diff(
+			get_taxonomies( array( 'public' => true ) ),
+			array( 'post_format', 'nav_menu', self::TAXONOMY, Metrics::TAXONOMY )
+		);
+		$terms = get_terms(
+			array(
+				'taxonomy'   => array_values( $taxonomies ),
+				'slug'       => $slug,
+				'hide_empty' => false,
+			)
+		);
+		return is_array( $terms ) ? $terms : array();
+	}
+
+	/**
+	 * Record ids linked to a product (any public post type).
+	 *
+	 * @return int[]
+	 */
+	public static function material_ids( string $slug ): array {
+		static $cache = array();
+		if ( isset( $cache[ $slug ] ) ) {
+			return $cache[ $slug ];
+		}
+		$terms = self::matching_terms( $slug );
+		if ( ! $terms ) {
+			$cache[ $slug ] = array();
+			return array();
+		}
+		$tax_query = array( 'relation' => 'OR' );
+		foreach ( $terms as $term ) {
+			$tax_query[] = array(
+				'taxonomy' => $term->taxonomy,
+				'field'    => 'term_id',
+				'terms'    => (int) $term->term_id,
+			);
+		}
+		$cache[ $slug ] = array_map(
+			'intval',
+			get_posts(
+				array(
+					'post_type'      => 'any',
+					'post_status'    => array( 'publish', 'future', 'draft', 'pending', 'private' ),
+					'posts_per_page' => -1,
+					'fields'         => 'ids',
+					'no_found_rows'  => true,
+					'tax_query'      => $tax_query, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+				)
+			)
+		);
+		return $cache[ $slug ];
+	}
+
+	/* ---------- Data for REST ---------- */
+
+	/**
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function all(): array {
+		$terms = get_terms(
+			array(
+				'taxonomy'   => self::TAXONOMY,
+				'hide_empty' => false,
+				'orderby'    => 'name',
+			)
+		);
+		if ( ! is_array( $terms ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $terms as $term ) {
+			$m     = self::meta( $term->term_id );
+			$out[] = array(
+				'id'        => (int) $term->term_id,
+				'name'      => $term->name,
+				'slug'      => $term->slug,
+				'page_url'  => $m['page_url'],
+				'wporg'     => $m['wporg'],
+				'github'    => $m['github'],
+				'linked'    => array_values(
+					array_map(
+						static function ( \WP_Term $t ): string {
+							return $t->taxonomy;
+						},
+						self::matching_terms( $term->slug )
+					)
+				),
+				'materials' => count( self::material_ids( $term->slug ) ),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Analytics of a product for a period.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public static function report( int $term_id, string $start, string $end ): ?array {
+		$term = get_term( $term_id, self::TAXONOMY );
+		if ( ! $term instanceof \WP_Term ) {
+			return null;
+		}
+		$ids       = self::material_ids( $term->slug );
+		$materials = Series_Stats::materials( $ids, $start, $end );
+
+		$by_type = array();
+		$social  = array(
+			'published' => 0,
+			'scheduled' => 0,
+			'waiting'   => 0,
+			'failed'    => 0,
+		);
+		foreach ( $materials as $m ) {
+			$type = (string) $m['type'];
+			if ( ! isset( $by_type[ $type ] ) ) {
+				$obj              = get_post_type_object( $type );
+				$by_type[ $type ] = array(
+					'label'     => $obj ? $obj->labels->name : $type,
+					'published' => 0,
+					'updated'   => 0,
+					'scheduled' => 0,
+				);
+			}
+			if ( isset( $by_type[ $type ][ $m['action'] ] ) ) {
+				++$by_type[ $type ][ $m['action'] ];
+			}
+			foreach ( $m['social'] as $event ) {
+				if ( isset( $social[ $event['status'] ] ) ) {
+					++$social[ $event['status'] ];
+				}
+			}
+		}
+
+		$items = get_posts(
+			array(
+				'post_type'      => Post_Types::ITEM,
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+					array(
+						'taxonomy' => self::TAXONOMY,
+						'field'    => 'term_id',
+						'terms'    => $term_id,
+					),
+				),
+			)
+		);
+		$tasks = array();
+		foreach ( $items as $item ) {
+			$f = Item_Meta::format_item( $item );
+			// Period tasks plus upcoming ones (next 14 days) so planned releases are visible.
+			$until = max( $end, wp_date( 'Y-m-d', strtotime( '+14 days' ) ) );
+			if ( '' === $f['due_date'] || ( $f['due_date'] >= $start && $f['due_date'] <= $until ) ) {
+				$tasks[] = array(
+					'id'         => $f['id'],
+					'title'      => $f['title'],
+					'type_label' => $f['type_label'],
+					'status'     => $f['status'],
+					'due_date'   => $f['due_date'],
+				);
+			}
+		}
+
+		return array(
+			'product'   => array(
+				'id'   => (int) $term->term_id,
+				'name' => $term->name,
+				'slug' => $term->slug,
+			),
+			'start'     => $start,
+			'end'       => $end,
+			'total'     => count( $ids ),
+			'by_type'   => $by_type,
+			'social'    => $social,
+			'materials' => $materials,
+			'tasks'     => $tasks,
+		);
+	}
+
+	public static function parent_file( $parent_file ) {
+		global $current_screen;
+		return ( $current_screen && self::TAXONOMY === $current_screen->taxonomy ) ? 'fwpp-planner' : $parent_file;
+	}
+
+	public static function submenu_file( $submenu_file ) {
+		global $current_screen;
+		return ( $current_screen && self::TAXONOMY === $current_screen->taxonomy ) ? 'edit-tags.php?taxonomy=' . self::TAXONOMY . '&post_type=' . Post_Types::ITEM : $submenu_file;
+	}
+}

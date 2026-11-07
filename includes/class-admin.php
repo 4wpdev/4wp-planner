@@ -45,6 +45,24 @@ final class Admin {
 				$slug,
 				array( self::class, $config[1] )
 			);
+			if ( 'fwpp-items' === $slug ) {
+				add_submenu_page(
+					'fwpp-planner',
+					__( 'Products', '4wp-planner' ),
+					__( 'Products', '4wp-planner' ),
+					'manage_categories',
+					'edit-tags.php?taxonomy=' . Products::TAXONOMY . '&post_type=' . Post_Types::ITEM
+				);
+			}
+			if ( 'fwpp-plans' === $slug ) {
+				add_submenu_page(
+					'fwpp-planner',
+					__( 'Metrics', '4wp-planner' ),
+					__( 'Metrics', '4wp-planner' ),
+					'manage_categories',
+					'edit-tags.php?taxonomy=' . Metrics::TAXONOMY . '&post_type=' . Post_Types::PLAN
+				);
+			}
 		}
 	}
 
@@ -55,23 +73,20 @@ final class Admin {
 
 		wp_enqueue_style( 'fwpp-admin', FWPP_URL . 'assets/admin.css', array(), FWPP_VERSION );
 
-		if ( 'fwpp-planner_page_fwpp-plans' === $hook ) {
-			wp_enqueue_style(
-				'fullcalendar',
-				'https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.css',
-				array(),
-				'6.1.15'
-			);
+		$deps = array();
+		if ( false !== strpos( $hook, '_page_fwpp-plans' ) ) {
+			// FullCalendar 6 (MIT) bundled locally; CSS is injected by the global build.
 			wp_enqueue_script(
 				'fullcalendar',
-				'https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js',
+				FWPP_URL . 'assets/vendor/fullcalendar/index.global.min.js',
 				array(),
 				'6.1.15',
 				true
 			);
+			$deps[] = 'fullcalendar';
 		}
 
-		wp_enqueue_script( 'fwpp-admin', FWPP_URL . 'assets/admin.js', array(), FWPP_VERSION, true );
+		wp_enqueue_script( 'fwpp-admin', FWPP_URL . 'assets/admin.js', $deps, FWPP_VERSION, true );
 
 		wp_localize_script(
 			'fwpp-admin',
@@ -102,7 +117,7 @@ final class Admin {
 		self::wrap_start( __( 'Overview', '4wp-planner' ) );
 		echo '<p class="description">' . esc_html__( 'Internal planner — Projects, Plans, Items, Calendars, Insights.', '4wp-planner' ) . '</p>';
 		echo '<div id="fwpp-dashboard" class="fwpp-panel"></div>';
-		echo '<div id="fwpp-quick-add" class="fwpp-panel"><h2>' . esc_html__( 'Quick add item', '4wp-planner' ) . '</h2><div id="fwpp-quick-add-form"></div></div>';
+		echo '<div class="fwpp-panel"><div id="fwpp-current-goal"></div></div>';
 		self::wrap_end();
 	}
 
