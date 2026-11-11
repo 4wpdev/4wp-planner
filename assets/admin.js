@@ -114,6 +114,27 @@
 		return html + '</fieldset>';
 	}
 
+	// Entities sources of a project: several of any kind (Products, taxonomies, post types), stored comma-separated.
+	function entitySources( project ) {
+		var raw = ( project && project.entity_source ) || 'products';
+		return raw.split( ',' ).filter( Boolean );
+	}
+
+	function sourceCheckboxes( selected, visible ) {
+		var html = '<fieldset class="fwpp-full fwpp-checks fwpp-entity-src"' + ( visible ? '' : ' hidden' ) + '><legend>Entities sources</legend>';
+		Object.keys( state.meta.entity_sources || {} ).forEach( function ( key ) {
+			html += '<label><input type="checkbox" name="entity_source[]" value="' + esc( key ) + '"' + ( selected.indexOf( key ) !== -1 ? ' checked' : '' ) + '> ' + esc( state.meta.entity_sources[ key ] ) + '</label>';
+		} );
+		return html + '</fieldset>';
+	}
+
+	function getSources( form ) {
+		var list = Array.prototype.map.call( form.querySelectorAll( 'input[name="entity_source[]"]:checked' ), function ( el ) {
+			return el.value;
+		} );
+		return ( list.length ? list : [ 'products' ] ).join( ',' );
+	}
+
 	function getPlatforms( form ) {
 		return Array.prototype.map.call( form.querySelectorAll( 'input[name="platforms[]"]:checked' ), function ( el ) {
 			return el.value;
@@ -637,7 +658,7 @@
 		return '<form class="fwpp-project-form"><div class="fwpp-form-grid">' +
 			'<label class="fwpp-full">Title<input type="text" name="title" required value="' + esc( p.title || '' ) + '"></label>' +
 			'<label>Project type<select name="project_type">' + selectOptions( state.meta.project_types, type ) + '</select></label>' +
-			'<label class="fwpp-entity-src"' + ( type === 'entities' ? '' : ' hidden' ) + '>Entities source<select name="entity_source">' + selectOptions( state.meta.entity_sources, p.entity_source || 'products' ) + '</select></label>' +
+			sourceCheckboxes( entitySources( p ), type === 'entities' ) +
 			'<label class="fwpp-full">Notes<textarea name="notes" rows="4">' + esc( p.notes || '' ) + '</textarea></label>' +
 			'</div><div class="fwpp-modal__actions">' +
 			( p.id ? '<button type="button" class="button button-link-delete fwpp-delete">Delete</button>' : '' ) +
@@ -698,15 +719,18 @@
 
 	function projectAdminLinks( project ) {
 		var links = [ [ 'admin.php?page=fwpp-plans', 'Plans' ], [ 'admin.php?page=fwpp-items', 'Items' ] ];
-		var src = project.entity_source || '';
 		if ( project.project_type !== 'entities' ) {
 			links.push( [ 'edit-tags.php?taxonomy=fwpp_metric&post_type=fwpp_plan', 'Metrics' ] );
-		} else if ( src === 'products' ) {
-			links.push( [ 'edit-tags.php?taxonomy=fwpp_product&post_type=fwpp_item', 'Products' ] );
-		} else if ( src.indexOf( 'taxonomy:' ) === 0 ) {
-			links.push( [ 'edit-tags.php?taxonomy=' + encodeURIComponent( src.slice( 9 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Terms' ] );
-		} else if ( src.indexOf( 'post_type:' ) === 0 ) {
-			links.push( [ 'edit.php?post_type=' + encodeURIComponent( src.slice( 10 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Records' ] );
+		} else {
+			entitySources( project ).forEach( function ( src ) {
+				if ( src === 'products' ) {
+					links.push( [ 'edit-tags.php?taxonomy=fwpp_product&post_type=fwpp_item', 'Products' ] );
+				} else if ( src.indexOf( 'taxonomy:' ) === 0 ) {
+					links.push( [ 'edit-tags.php?taxonomy=' + encodeURIComponent( src.slice( 9 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Terms' ] );
+				} else if ( src.indexOf( 'post_type:' ) === 0 ) {
+					links.push( [ 'edit.php?post_type=' + encodeURIComponent( src.slice( 10 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Records' ] );
+				}
+			} );
 		}
 		return links.map( function ( l ) {
 			return ' <a class="page-title-action" href="' + esc( l[ 0 ] ) + '">' + esc( l[ 1 ] ) + '</a>';
@@ -755,7 +779,9 @@
 		var view = state.entityView[ key ] || 'month';
 		var anchor = state.entityAnchor[ key ] || new Date().toISOString().slice( 0, 10 );
 		var range = entRange( view, anchor );
-		var srcLabel = ( state.meta.entity_sources || {} )[ project.entity_source ] || project.entity_source;
+		var srcLabel = entitySources( project ).map( function ( src ) {
+			return ( state.meta.entity_sources || {} )[ src ] || src;
+		} ).join( ' · ' );
 		var manage = '';
 		var head = '<h4>Entities — ' + esc( srcLabel ) + manage + '</h4>' +
 			'<p class="fwpp-toolbar">' +
@@ -901,7 +927,7 @@
 			openModal( fwppPlanner.i18n.newProject,
 				projectForm( null ),
 				function ( f ) {
-					api( 'projects', { method: 'POST', body: { title: f.title.value, notes: f.notes.value, project_type: f.project_type.value, entity_source: f.entity_source.value } } ).then( refresh ).then( closeModal );
+					api( 'projects', { method: 'POST', body: { title: f.title.value, notes: f.notes.value, project_type: f.project_type.value, entity_source: getSources( f ) } } ).then( refresh ).then( closeModal );
 				}
 			);
 		} );
@@ -912,7 +938,7 @@
 				openModal( p.title,
 					projectForm( p ),
 					function ( f ) {
-						api( 'projects/' + p.id, { method: 'PUT', body: { title: f.title.value, notes: f.notes.value, project_type: f.project_type.value, entity_source: f.entity_source.value } } ).then( refresh ).then( closeModal );
+						api( 'projects/' + p.id, { method: 'PUT', body: { title: f.title.value, notes: f.notes.value, project_type: f.project_type.value, entity_source: getSources( f ) } } ).then( refresh ).then( closeModal );
 					},
 					function () {
 						if ( confirm( fwppPlanner.i18n.confirmDel ) ) {

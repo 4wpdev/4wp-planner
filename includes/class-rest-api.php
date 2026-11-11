@@ -497,7 +497,8 @@ final class Rest_API {
 		}
 		$source = $request->get_param( 'entity_source' );
 		if ( null !== $source ) {
-			update_post_meta( $id, '_fwpp_entity_source', Entities::sanitize_source( sanitize_text_field( (string) $source ) ) );
+			$source = is_array( $source ) ? array_map( 'sanitize_text_field', array_map( 'strval', $source ) ) : sanitize_text_field( (string) $source );
+			update_post_meta( $id, '_fwpp_entity_source', Entities::sanitize_source( $source ) );
 		}
 	}
 

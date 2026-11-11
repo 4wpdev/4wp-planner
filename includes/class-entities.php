@@ -6,6 +6,7 @@
  * - products          → terms of the Products taxonomy (with page / WP.org / GitHub)
  * - taxonomy:{name}   → terms of any taxonomy (e.g. video-series)
  * - post_type:{name}  → records of any CPT (e.g. video, plugin page)
+ * A project may combine several sources of any kind, stored comma-separated.
  *
  * Each entity has a slug. Records with a term of the same slug (any taxonomy) belong to it.
  *
@@ -45,14 +46,58 @@ final class Entities {
 		return $out;
 	}
 
-	public static function sanitize_source( string $source ): string {
-		return array_key_exists( $source, self::sources() ) ? $source : 'products';
+	/**
+	 * Valid sources of a stored value. Several are comma-separated: "post_type:video,taxonomy:video-series".
+	 *
+	 * @param string|array<int, string> $source Stored value or list.
+	 * @return array<int, string>
+	 */
+	public static function parse_sources( $source ): array {
+		$list  = is_array( $source ) ? $source : explode( ',', (string) $source );
+		$valid = self::sources();
+		$out   = array();
+		foreach ( $list as $one ) {
+			$one = trim( (string) $one );
+			if ( array_key_exists( $one, $valid ) && ! in_array( $one, $out, true ) ) {
+				$out[] = $one;
+			}
+		}
+		return $out ? $out : array( 'products' );
+	}
+
+	/**
+	 * @param string|array<int, string> $source Value or list.
+	 */
+	public static function sanitize_source( $source ): string {
+		return implode( ',', self::parse_sources( $source ) );
+	}
+
+	/**
+	 * Entities of one or several sources (duplicates dropped).
+	 *
+	 * @param string|array<int, string> $source Stored value or list.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function list( $source ): array {
+		$out  = array();
+		$seen = array();
+		foreach ( self::parse_sources( $source ) as $one ) {
+			foreach ( self::list_one( $one ) as $entity ) {
+				$key = $entity['kind'] . ':' . $entity['id'];
+				if ( isset( $seen[ $key ] ) ) {
+					continue;
+				}
+				$seen[ $key ] = true;
+				$out[]        = $entity;
+			}
+		}
+		return $out;
 	}
 
 	/**
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function list( string $source ): array {
+	private static function list_one( string $source ): array {
 		if ( 'products' === $source ) {
 			return array_map(
 				static function ( array $p ): array {
@@ -133,7 +178,7 @@ final class Entities {
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function reports( string $source, string $start, string $end ): array {
+	public static function reports( $source, string $start, string $end ): array {
 		$entities = self::list( $source );
 		$items    = self::items_index();
 		$until    = max( $end, wp_date( 'Y-m-d', strtotime( '+14 days' ) ) );
