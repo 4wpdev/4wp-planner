@@ -367,7 +367,8 @@
 	line-height: 1.5;
 }
 
-.fwpp-form-grid label[hidden] {
+.fwpp-form-grid label[hidden],
+.fwpp-form-grid fieldset[hidden] {
 	display: none;
 }
 
