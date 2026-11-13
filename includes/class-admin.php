@@ -120,46 +120,72 @@ final class Admin {
 	public static function render_dashboard(): void {
 		self::wrap_start( __( 'Overview', '4wp-planner' ) );
 		echo '<p class="description">' . esc_html__( 'Internal planner — Projects, Plans, Items, Calendars, Insights.', '4wp-planner' ) . '</p>';
-		echo '<div id="fwpp-dashboard" class="fwpp-panel"></div>';
-		echo '<div class="fwpp-panel"><div id="fwpp-current-goal"></div></div>';
+		echo '<div id="fwpp-dashboard" class="fwpp-panel">' . self::skeleton( 'stats' ) . '</div>';
+		echo '<div class="fwpp-panel"><div id="fwpp-current-goal">' . self::skeleton( 'rows', 3 ) . '</div></div>';
 		self::wrap_end();
 	}
 
 	public static function render_projects(): void {
 		self::wrap_start( __( 'Projects', '4wp-planner' ) );
 		echo '<p class="description">' . esc_html__( 'Workspaces: 4wp.dev, clients, internal initiatives.', '4wp-planner' ) . '</p>';
-		echo '<div id="fwpp-projects" class="fwpp-panel"></div>';
+		echo '<div id="fwpp-projects" class="fwpp-panel">' . self::skeleton( 'rows', 4 ) . '</div>';
 		self::wrap_end();
 	}
 
 	public static function render_plans(): void {
 		self::wrap_start( __( 'Plans', '4wp-planner' ) );
 		echo '<p class="description">' . esc_html__( 'Weekly, monthly, or quarterly planning windows. Week and month are views — not separate modules.', '4wp-planner' ) . '</p>';
-		echo '<div id="fwpp-plans-toolbar" class="fwpp-toolbar"></div>';
-		echo '<div id="fwpp-plans-content" class="fwpp-panel"></div>';
+		echo '<div id="fwpp-plans-toolbar" class="fwpp-toolbar">' . self::skeleton( 'bar' ) . '</div>';
+		echo '<div id="fwpp-plans-content" class="fwpp-panel">' . self::skeleton( 'rows', 6 ) . '</div>';
 		self::wrap_end();
 	}
 
 	public static function render_items(): void {
 		self::wrap_start( __( 'Items', '4wp-planner' ) );
 		echo '<p class="description">' . esc_html__( 'Articles, releases, social posts, strategy tasks.', '4wp-planner' ) . '</p>';
-		echo '<div id="fwpp-items-toolbar" class="fwpp-toolbar"></div>';
-		echo '<div id="fwpp-items-board" class="fwpp-panel"></div>';
+		echo '<div id="fwpp-items-toolbar" class="fwpp-toolbar">' . self::skeleton( 'bar' ) . '</div>';
+		echo '<div id="fwpp-items-board" class="fwpp-panel">' . self::skeleton( 'cards' ) . '</div>';
 		self::wrap_end();
 	}
 
 	public static function render_insights(): void {
 		self::wrap_start( __( 'Insights', '4wp-planner' ) );
 		echo '<p class="description">' . esc_html__( 'Internal gap analysis — overdue, missing dates, release without announce.', '4wp-planner' ) . '</p>';
-		echo '<div id="fwpp-insights" class="fwpp-panel"></div>';
+		echo '<div id="fwpp-insights" class="fwpp-panel">' . self::skeleton( 'rows', 4 ) . '</div>';
 		self::wrap_end();
 	}
 
 	public static function render_calendars(): void {
 		self::wrap_start( __( 'Calendars', '4wp-planner' ) );
 		echo '<p class="description">' . esc_html__( 'External calendar integrations. Google OAuth sync comes later; ICS export and add-to-calendar links work now.', '4wp-planner' ) . '</p>';
-		echo '<div id="fwpp-calendars" class="fwpp-panel"></div>';
+		echo '<div id="fwpp-calendars" class="fwpp-panel">' . self::skeleton( 'rows', 3 ) . '</div>';
 		self::wrap_end();
+	}
+
+	/**
+	 * Placeholder shown until admin.js replaces the container content (innerHTML) with data.
+	 *
+	 * @param string $type stats | rows | cards | bar.
+	 * @param int    $rows Number of rows for "rows".
+	 */
+	private static function skeleton( string $type, int $rows = 3 ): string {
+		$block = static function ( string $class ): string {
+			return '<span class="fwpp-skeleton__block ' . esc_attr( $class ) . '"></span>';
+		};
+		switch ( $type ) {
+			case 'stats':
+				$inner = str_repeat( $block( 'fwpp-skeleton__stat' ), 4 );
+				break;
+			case 'cards':
+				$inner = str_repeat( $block( 'fwpp-skeleton__card' ), 4 );
+				break;
+			case 'bar':
+				$inner = $block( 'fwpp-skeleton__button' ) . $block( 'fwpp-skeleton__button' );
+				break;
+			default:
+				$inner = str_repeat( $block( 'fwpp-skeleton__row' ), max( 1, $rows ) );
+		}
+		return '<div class="fwpp-skeleton fwpp-skeleton--' . esc_attr( $type ) . '" aria-busy="true" aria-label="' . esc_attr__( 'Loading…', '4wp-planner' ) . '">' . $inner . '</div>';
 	}
 
 	private static function wrap_start( string $title ): void {

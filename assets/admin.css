@@ -426,3 +426,24 @@
 .fwpp-social-grid .forwp-social-month__cell { min-height: 110px; }
 .fwpp-social-grid .fwpp-task-chip { background: #f0f6fc; border-left: 3px solid #2271b1; }
 .fwpp-social-grid .fwpp-task-chip .dashicons { color: #2271b1; }
+
+/* Loading skeleton: rendered by PHP, replaced by admin.js once data arrives. */
+.fwpp-skeleton { display: grid; gap: 10px; }
+.fwpp-skeleton--stats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.fwpp-skeleton--cards { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.fwpp-skeleton--bar { display: flex; gap: 8px; }
+.fwpp-skeleton__block {
+	display: block;
+	border-radius: 4px;
+	background: linear-gradient(90deg, #f0f0f1 25%, #e2e4e7 50%, #f0f0f1 75%);
+	background-size: 200% 100%;
+	animation: fwpp-skeleton 1.4s ease-in-out infinite;
+}
+.fwpp-skeleton__stat { height: 64px; }
+.fwpp-skeleton__card { height: 180px; }
+.fwpp-skeleton__row { height: 18px; }
+.fwpp-skeleton__row:nth-child(odd) { width: 85%; }
+.fwpp-skeleton__button { width: 120px; height: 30px; }
+.fwpp-load-error { color: #b32d2e; }
+@keyframes fwpp-skeleton { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .fwpp-skeleton__block { animation: none; } }

@@ -1430,7 +1430,10 @@
 				renderPage();
 			} )
 			.catch( function () {
-				alert( fwppPlanner.i18n.error );
+				// Replace the loading placeholders so the page does not look stuck.
+				document.querySelectorAll( '.fwpp-skeleton' ).forEach( function ( el ) {
+					el.outerHTML = '<p class="fwpp-load-error">' + esc( fwppPlanner.i18n.error ) + '</p>';
+				} );
 			} );
 	} );
 } )();
