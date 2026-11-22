@@ -320,16 +320,21 @@
 }
 
 /* Weekly trend (3T5F) */
-.fwpp-trend {
+.fwpp-trend-scroll {
 	width: 100%;
-	max-width: 960px;
-	height: auto;
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+.fwpp-trend {
 	display: block;
+	max-width: none;
 }
 
 .fwpp-trend__grid { stroke: #f0f0f1; stroke-width: 1; }
 .fwpp-trend__axis { fill: #646970; font-size: 11px; }
 .fwpp-trend__value { fill: #1d2327; font-size: 12px; font-weight: 600; }
+.fwpp-trend__value.is-inside { fill: #fff; }
 .fwpp-trend__label { fill: #50575e; font-size: 11px; }
 .fwpp-trend__bar { fill: #72aee6; }
 .fwpp-trend__bar.is-active { fill: #2271b1; }
@@ -589,3 +594,25 @@
 .fwpp-gap--queued { background: #c9ecd9 !important; font-weight: 600; }
 .fwpp-gap--scheduled { background: #e0e7ff !important; }
 #fwpp-publish-plan.is-busy { opacity: .55; pointer-events: none; }
+
+/* Project header: title left, entity controls right */
+.fwpp-goal-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+}
+
+.fwpp-goal-head h2 { margin-right: auto; }
+
+.fwpp-ent-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+}
+
+.fwpp-ent-toolbar__nav,
+.fwpp-ent-toolbar__views { display: inline-flex; gap: 4px; }

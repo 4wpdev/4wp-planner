@@ -206,11 +206,15 @@
 		} );
 		max = Math.max( max, record || 0 ) * 1.12 || 1;
 
-		var W = 760, H = 260, L = 44, R = 12, T = 16, B = 40;
+		// Full width of the work area; each column keeps a minimum width, extra columns scroll horizontally.
+		var COL = 96, H = 280, L = 44, R = 16, T = 24, B = 40;
+		var wrap = document.querySelector( '#wpbody-content .wrap' );
+		var avail = Math.max( 600, ( wrap ? wrap.clientWidth : 960 ) - 64 );
+		var W = Math.max( avail, L + R + COL * rows.length );
 		var cw = ( W - L - R ) / rows.length;
-		var bw = Math.min( 40, cw * 0.5 );
+		var bw = Math.min( 44, cw * 0.45 );
 		var y = function ( v ) { return T + ( H - T - B ) * ( 1 - v / max ); };
-		var svg = '<svg class="fwpp-trend" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Weekly trend">';
+		var svg = '<div class="fwpp-trend-scroll"><svg class="fwpp-trend" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Weekly trend">';
 
 		[ 0, 0.25, 0.5, 0.75, 1 ].forEach( function ( f ) {
 			var v = Math.round( max * f );
@@ -232,16 +236,19 @@
 			if ( fact !== null && fact !== undefined ) {
 				var h = Math.max( 1, y( 0 ) - y( fact ) );
 				svg += '<path class="fwpp-trend__bar' + ( p.status === 'active' ? ' is-active' : '' ) + '" d="M' + ( cx - bw / 2 ) + ',' + y( 0 ) + ' V' + ( y( 0 ) - h + 4 ) + ' q0,-4 4,-4 H' + ( cx + bw / 2 - 4 ) + ' q4,0 4,4 V' + y( 0 ) + ' Z"/>' +
-					'<text class="fwpp-trend__value" x="' + cx + '" y="' + ( y( fact ) - 6 ) + '" text-anchor="middle">' + fact + '</text>';
+					// Value sits above the bar; inside it when the target label is too close.
+					( p.target !== null && Math.abs( y( fact ) - y( p.target ) ) < 18 && h > 22
+						? '<text class="fwpp-trend__value is-inside" x="' + cx + '" y="' + ( y( fact ) + 16 ) + '" text-anchor="middle">' + fact + '</text>'
+						: '<text class="fwpp-trend__value" x="' + cx + '" y="' + ( y( fact ) - 6 ) + '" text-anchor="middle">' + fact + '</text>' );
 			}
 			if ( p.target !== null ) {
 				svg += '<line class="fwpp-trend__target" x1="' + ( cx - bw / 2 - 6 ) + '" x2="' + ( cx + bw / 2 + 6 ) + '" y1="' + y( p.target ) + '" y2="' + y( p.target ) + '"/>' +
-					'<text class="fwpp-trend__label" x="' + ( cx + bw / 2 + 8 ) + '" y="' + ( y( p.target ) + 4 ) + '">T1 ' + p.target + '</text>';
+					'<text class="fwpp-trend__label" x="' + cx + '" y="' + ( y( p.target ) - 6 ) + '" text-anchor="middle">T1 ' + p.target + '</text>';
 			}
 			svg += '<text class="fwpp-trend__axis" x="' + cx + '" y="' + ( H - B + 18 ) + '" text-anchor="middle">' + esc( p.start_date.slice( 5 ) ) + '</text></g>';
 		} );
 
-		svg += '</svg>';
+		svg += '</svg></div>';
 
 		return '<div class="fwpp-trend-legend">' +
 			'<span><i class="fwpp-key fwpp-key--bar"></i>F1 Fact</span>' +
@@ -599,7 +606,8 @@
 				} );
 				var current = own.find( function ( p ) { return p.start_date <= today && p.end_date >= today; } ) ||
 					own.sort( function ( a, b ) { return a.start_date < b.start_date ? -1 : 1; } )[ 0 ];
-				var html = '<div class="fwpp-project-goal"><h2>' + esc( project.title ) + projectAdminLinks( project ) + '</h2>';
+				var slot = project.project_type === 'entities' ? '<div class="fwpp-goal-head__tools" data-project="' + project.id + '"></div>' : '';
+				var html = '<div class="fwpp-project-goal"><div class="fwpp-goal-head"><h2>' + esc( project.title ) + projectAdminLinks( project ) + '</h2>' + slot + '</div>';
 				var entities = project.project_type === 'entities' ? '<div class="fwpp-entities" data-project="' + project.id + '"></div>' : '';
 				if ( ! current ) {
 					return html + ( entities || '<p class="description">No active plan with a goal metric. <a href="admin.php?page=fwpp-plans">Set T1 on a plan →</a></p>' ) + '</div>';
@@ -783,21 +791,35 @@
 			return ( state.meta.entity_sources || {} )[ src ] || src;
 		} ).join( ' · ' );
 		var manage = '';
-		var head = '<h4>Entities — ' + esc( srcLabel ) + manage + '</h4>' +
-			'<p class="fwpp-toolbar">' +
-			'<button type="button" class="button fwpp-ent-nav" data-dir="-1">‹</button>' +
-			'<button type="button" class="button fwpp-ent-nav" data-dir="1">›</button>' +
+		var head = '<h4>Entities — ' + esc( srcLabel ) + manage + '</h4>';
+		// Controls sit in the project header row (right side); fall back to the panel if there is no slot.
+		var goal = el.closest( '.fwpp-project-goal' );
+		var tools = ( goal && goal.querySelector( '.fwpp-goal-head__tools' ) ) || null;
+		var toolbar = '<div class="fwpp-toolbar fwpp-ent-toolbar">' +
+			'<span class="fwpp-type">' + range[ 0 ] + ' → ' + range[ 1 ] + '</span>' +
+			'<span class="fwpp-ent-toolbar__nav">' +
+			'<button type="button" class="button fwpp-ent-nav" data-dir="-1" aria-label="Previous">‹</button>' +
+			'<button type="button" class="button fwpp-ent-nav" data-dir="1" aria-label="Next">›</button>' +
+			'</span>' +
+			'<span class="fwpp-ent-toolbar__views">' +
 			'<button type="button" class="button' + ( view === 'week' ? ' button-primary' : '' ) + ' fwpp-ent-view" data-v="week">Week</button>' +
 			'<button type="button" class="button' + ( view === 'month' ? ' button-primary' : '' ) + ' fwpp-ent-view" data-v="month">Month</button>' +
-			' <span class="fwpp-type">' + range[ 0 ] + ' → ' + range[ 1 ] + '</span></p>';
+			'</span></div>';
+		if ( tools ) {
+			tools.innerHTML = toolbar;
+		} else {
+			head += toolbar;
+		}
+		var scope = tools || el;
 		var bind = function () {
-			el.querySelectorAll( '.fwpp-ent-view' ).forEach( function ( b ) {
+			scope.querySelectorAll( '.fwpp-ent-view' ).forEach( function ( b ) {
 				b.addEventListener( 'click', function () {
 					state.entityView[ key ] = b.getAttribute( 'data-v' );
 					renderEntitiesPanel( el, project );
 				} );
 			} );
-			el.querySelectorAll( '.fwpp-ent-nav' ).forEach( function ( b ) {
+			scope.querySelectorAll( '.fwpp-ent-nav' ).forEach( function ( b ) {
+				b.style.display = '';
 				b.addEventListener( 'click', function () {
 					state.entityAnchor[ key ] = entShift( view, anchor, parseInt( b.getAttribute( 'data-dir' ), 10 ) );
 					renderEntitiesPanel( el, project );
@@ -826,7 +848,7 @@
 			api( 'projects/' + project.id + '/social-calendar?month=' + monthKey ).then( function ( social ) {
 				el.innerHTML = head + '<div class="forwp-social-calendar-page fwpp-social-grid">' + social.html + '</div>';
 				bind();
-				el.querySelectorAll( '.fwpp-ent-nav' ).forEach( function ( b ) { b.style.display = 'none'; } );
+				el.querySelectorAll( '.forwp-social-month-nav' ).forEach( function ( n ) { n.style.display = 'none'; } );
 				events.filter( function ( e ) { return e.kind === 'task'; } ).forEach( function ( t ) {
 					var zoom = el.querySelector( '.forwp-social-month__zoom[data-date="' + t.date + '"]' );
 					var cell = zoom && zoom.closest( '.forwp-social-month__cell' );
