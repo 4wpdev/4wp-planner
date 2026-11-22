@@ -60,6 +60,19 @@ final class Abilities {
 	}
 
 	/**
+	 * Drop admin-only SVG/dashicon maps from a REST payload (useless to an agent).
+	 *
+	 * @param mixed $data REST data or WP_Error.
+	 * @return mixed
+	 */
+	private static function strip_icons( $data ) {
+		if ( is_array( $data ) ) {
+			unset( $data['icons'], $data['type_icons'], $data['can_sync'] );
+		}
+		return $data;
+	}
+
+	/**
 	 * @param array<string, mixed> $p Plan.
 	 * @return array<string, mixed>
 	 */
@@ -336,6 +349,33 @@ final class Abilities {
 				$read,
 				static function () {
 					return self::rest( 'GET', 'insights' );
+				},
+			),
+			'gaps'             => array(
+				'Content gaps',
+				'Publishing audit from publish-hub gaps.json: each material (package, title, type, series, url, path) with status per platform (posted / ready / draft…) and the list of missing platforms.',
+				self::schema( array() ),
+				$read,
+				static function () {
+					return self::strip_icons( self::rest( 'GET', 'gaps' ) );
+				},
+			),
+			'publish-plan'     => array(
+				'Content publish plan',
+				'Day plan from publish-hub plan.json (plan.py): per day, which material goes to which platform, with status, type, series, url and repo path.',
+				self::schema( array() ),
+				$read,
+				static function () {
+					return self::strip_icons( self::rest( 'GET', 'publish-plan' ) );
+				},
+			),
+			'playbook'         => array(
+				'Playbook',
+				'Rules the publish plan is built with: eligibility, daily limits, video/text rhythm, status and role order, agent mode.',
+				self::schema( array() ),
+				$read,
+				static function () {
+					return Playbook::get();
 				},
 			),
 			'create-plan'      => array(

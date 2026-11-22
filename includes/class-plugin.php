@@ -36,6 +36,9 @@ final class Plugin {
 		require_once FWPP_PATH . 'includes/class-item-sync.php';
 		require_once FWPP_PATH . 'includes/class-rest-api.php';
 		require_once FWPP_PATH . 'includes/class-insights.php';
+		require_once FWPP_PATH . 'includes/class-gaps.php';
+		require_once FWPP_PATH . 'includes/class-publish-plan.php';
+		require_once FWPP_PATH . 'includes/class-playbook.php';
 		require_once FWPP_PATH . 'includes/class-admin.php';
 
 		add_action( 'init', array( Post_Types::class, 'register' ) );
@@ -44,6 +47,9 @@ final class Plugin {
 		Products::boot();
 		Abilities::boot();
 		Rest_API::boot();
+		Gaps::boot();
+		Publish_Plan::boot();
+		Playbook::boot();
 		Admin::boot();
 		Item_Sync::boot();
 		add_action( 'admin_init', array( Google_Sync::class, 'handle_oauth_callback' ), 5 );

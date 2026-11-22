@@ -447,3 +447,145 @@
 .fwpp-load-error { color: #b32d2e; }
 @keyframes fwpp-skeleton { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .fwpp-skeleton__block { animation: none; } }
+
+/* Gaps (publish audit) */
+.fwpp-gaps__stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.fwpp-gaps__stat { min-width: 110px; padding: 10px 14px; border: 1px solid #dcdcde; border-radius: 4px; background: #fff; }
+.fwpp-gaps__stat strong { display: block; font-size: 22px; line-height: 1.2; }
+.fwpp-gaps__stat span { color: #50575e; text-transform: uppercase; font-size: 11px; }
+.fwpp-gaps__bars { width: 100%; max-width: 900px; border-collapse: collapse; margin: 8px 0 16px; }
+.fwpp-gaps__bars th { width: 140px; text-align: left; font-weight: 500; padding: 3px 8px 3px 0; }
+.fwpp-gaps__bar { display: flex; height: 20px; background: #f0f0f1; border-radius: 3px; overflow: hidden; }
+.fwpp-gaps__bar span { display: flex; align-items: center; justify-content: center; font-size: 11px; color: #1d2327; overflow: hidden; }
+.fwpp-gaps__toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.fwpp-gaps__views { display: inline-flex; gap: 4px; }
+.fwpp-gaps__count { color: #50575e; margin: 4px 0; }
+.fwpp-gaps__matrix { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; }
+.fwpp-gaps__matrix td, .fwpp-gaps__matrix th { vertical-align: middle; padding: 6px 4px; overflow: hidden; text-overflow: ellipsis; }
+.fwpp-gaps__matrix thead th { position: sticky; top: 32px; z-index: 2; background: #fff; box-shadow: inset 0 -1px 0 #c3c4c7; }
+.fwpp-gaps__c-material { width: 300px; }
+.fwpp-gaps__c-series { width: 110px; }
+.fwpp-gaps__c-type { width: 44px; }
+.fwpp-gaps__type { text-align: center; color: #50575e; }
+.fwpp-gaps__material { white-space: normal; padding-left: 8px !important; }
+.fwpp-gaps__material code { display: block; font-size: 11px; background: none; padding: 0; color: #646970; }
+.fwpp-gaps__material strong { display: block; font-weight: 500; line-height: 1.3; }
+.fwpp-gaps__col { text-align: center; }
+.fwpp-gaps__icon { display: inline-flex; }
+.fwpp-gaps__icon svg, .fwpp-gaps__icon img { width: 18px; height: 18px; }
+.fwpp-gaps__icon .forwp-social-chip__abbr { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 3px; font-size: 9px; font-weight: 600; background: #646970; color: #fff; }
+.fwpp-gap { text-align: center; font-size: 11px; white-space: nowrap; }
+@media (max-width: 782px) { .fwpp-gaps__matrix thead th { top: 46px; } }
+.fwpp-gap--posted { background: #d1f0d6 !important; }
+.fwpp-gap--ready { background: #d6e6fb !important; }
+.fwpp-gap--draft { background: #fcefc7 !important; }
+.fwpp-gap--missing { background: #fbe1e1 !important; }
+.fwpp-gap--other { background: #e9e2f7 !important; }
+.fwpp-gap--na { color: transparent; background: repeating-linear-gradient(45deg, #f6f7f7, #f6f7f7 4px, #e9eaeb 4px, #e9eaeb 8px) !important; }
+.fwpp-gaps__group th { background: #f0f0f1 !important; text-align: left; font-weight: 600; padding: 8px !important; border-top: 2px solid #c3c4c7; }
+.fwpp-gaps__group .dashicons { vertical-align: middle; color: #50575e; }
+.fwpp-gaps__toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; width: 100%; }
+.fwpp-gaps__toggle:focus-visible { outline: 2px solid #2271b1; outline-offset: 2px; }
+.fwpp-gaps__group-count { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 10px; background: #dcdcde; font-size: 11px; font-weight: 500; }
+.fwpp-gaps__sync-error { color: #d63638; margin-left: 6px; }
+
+/* Publish Plan */
+.fwpp-plan__days { display: grid; gap: 16px; }
+.fwpp-plan__day h2 { display: flex; align-items: center; gap: 6px; margin: 8px 0; font-size: 15px; }
+.fwpp-plan__table td { vertical-align: middle; }
+.fwpp-plan__platform { width: 150px; white-space: nowrap; }
+.fwpp-plan__platform .fwpp-gaps__icon { vertical-align: middle; margin-right: 4px; }
+.fwpp-plan__status { width: 80px; }
+.fwpp-plan__chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; }
+.fwpp-plan__type { width: 30px; text-align: center; color: #50575e; }
+.fwpp-plan__series { width: 170px; color: #50575e; }
+.fwpp-plan__title strong { display: block; font-weight: 500; }
+.fwpp-plan__title code { font-size: 11px; background: none; padding: 0; color: #646970; }
+.fwpp-playbook__types { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.fwpp-playbook__types code { font-size: 11px; }
+
+/* Playbook — same visual language as 4WP Account → Appearance */
+.fwpp-pb-intro { background: #fafafa; border: 1px dashed #c3c4c7; border-radius: 8px; margin: 16px 0; padding: 16px 20px; }
+.fwpp-pb-intro__title { font-size: 1.1rem; font-weight: 600; margin: 0 0 8px; }
+.fwpp-pb-intro__text { color: #2c3338; font-size: 14px; line-height: 1.55; margin: 0; max-width: 72ch; }
+.fwpp-pb { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr); align-items: start; }
+@media screen and (max-width: 1100px) { .fwpp-pb { grid-template-columns: 1fr; } }
+.fwpp-pb__preview-col { position: sticky; top: 48px; }
+@media screen and (max-width: 1100px) { .fwpp-pb__preview-col { position: static; } }
+.fwpp-pb-caption { color: #646970; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; margin: 0 0 8px; text-transform: uppercase; }
+.fwpp-pb-frame { background: #f0f0f1; border: 1px solid #dcdcde; border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); overflow: hidden; }
+.fwpp-pb-frame__chrome { align-items: center; background: linear-gradient(#f6f7f7, #f0f0f1); border-bottom: 1px solid #dcdcde; display: flex; gap: 6px; padding: 10px 12px; }
+.fwpp-pb-frame__dot { background: #ddd; border-radius: 50%; height: 10px; width: 10px; }
+.fwpp-pb-frame__dot:nth-child(1) { background: #ff6b6b; }
+.fwpp-pb-frame__dot:nth-child(2) { background: #ffd166; }
+.fwpp-pb-frame__dot:nth-child(3) { background: #06d6a0; }
+.fwpp-pb-frame__label { margin-left: auto; font-size: 12px; font-weight: 600; color: #1d2327; }
+.fwpp-pb-frame__body { background: #fff; margin: 16px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 16px; }
+.fwpp-pb-day { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: slot; }
+.fwpp-pb-day li { counter-increment: slot; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #e0e0e0; border-radius: 6px; background: #fafafa; }
+.fwpp-pb-day li::before { content: counter(slot); width: 22px; height: 22px; border-radius: 50%; background: #f0f0f1; color: #50575e; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.fwpp-pb-day .dashicons { color: #50575e; }
+.fwpp-pb-day__kind { font-weight: 600; }
+.fwpp-pb-day__meta { margin-left: auto; color: #646970; font-size: 12px; }
+.fwpp-pb-day li.is-video { border-left: 3px solid #3858e9; }
+.fwpp-pb-day li.is-text { border-left: 3px solid #00a32a; }
+.fwpp-pb-facts { margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid #f0f0f1; list-style: none; display: grid; gap: 6px; color: #2c3338; font-size: 13px; }
+.fwpp-pb-facts li::before { content: "•"; color: #3858e9; margin-right: 6px; }
+.fwpp-pb-card { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 16px; padding: 18px 20px; }
+.fwpp-pb-card__title { font-size: 1.05rem; font-weight: 600; margin: 0 0 12px; }
+.fwpp-pb-muted { color: #646970; font-size: 13px; line-height: 1.5; margin: -6px 0 12px; }
+.fwpp-pb-field + .fwpp-pb-field { margin-top: 16px; }
+.fwpp-pb-field__label { display: block; font-weight: 600; margin-bottom: 6px; }
+.fwpp-pb-range { display: flex; align-items: center; gap: 10px; }
+.fwpp-pb-range input[type="range"] { flex: 1 1 auto; max-width: 240px; accent-color: var(--wp-admin-theme-color, #3858e9); }
+.fwpp-pb-range output { min-width: 22px; font-weight: 600; text-align: right; }
+.fwpp-pb-range__unit { color: #646970; font-size: 12px; }
+.fwpp-pb-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.fwpp-pb-toggle + .fwpp-pb-toggle { margin-top: 12px; }
+.fwpp-pb-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.fwpp-pb-toggle__switch { flex-shrink: 0; width: 34px; height: 20px; border-radius: 10px; background: #c3c4c7; position: relative; transition: background .15s; margin-top: 1px; }
+.fwpp-pb-toggle__switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.fwpp-pb-toggle input:checked + .fwpp-pb-toggle__switch { background: var(--wp-admin-theme-color, #3858e9); }
+.fwpp-pb-toggle input:checked + .fwpp-pb-toggle__switch::after { transform: translateX(14px); }
+.fwpp-pb-toggle input:focus-visible + .fwpp-pb-toggle__switch { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--wp-admin-theme-color, #3858e9); }
+.fwpp-pb-toggle input:disabled + .fwpp-pb-toggle__switch { opacity: .5; }
+.fwpp-pb-toggle__text strong { display: block; font-weight: 600; }
+.fwpp-pb-toggle__text small { color: #646970; font-family: monospace; font-size: 12px; }
+.fwpp-pb-choices { border: 0; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; padding: 0; }
+.fwpp-pb-choice { cursor: pointer; display: inline-flex; margin: 0; }
+.fwpp-pb-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.fwpp-pb-choice span { background: #fff; border: 1px solid #dcdcde; border-radius: 4px; display: inline-block; font-size: 13px; line-height: 2; padding: 0 12px; }
+.fwpp-pb-choice input:checked + span { border-color: var(--wp-admin-theme-color, #3858e9); color: var(--wp-admin-theme-color, #3858e9); }
+.fwpp-pb-choice input:focus-visible + span { box-shadow: 0 0 0 1px var(--wp-admin-theme-color, #3858e9); }
+.fwpp-pb-sort { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fwpp-pb-sort li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #dcdcde; border-radius: 4px; background: #fff; }
+.fwpp-pb-sort__n { width: 20px; height: 20px; border-radius: 50%; background: #f0f0f1; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.fwpp-pb-sort__label { flex: 1; }
+.fwpp-pb-sort__btn { border: 0; background: none; padding: 0; cursor: pointer; color: #50575e; line-height: 1; }
+.fwpp-pb-sort__btn:hover { color: var(--wp-admin-theme-color, #3858e9); }
+.fwpp-pb-sort li:first-child [data-move="-1"], .fwpp-pb-sort li:last-child [data-move="1"] { visibility: hidden; }
+.fwpp-pb-actions { margin: 0; }
+
+/* Settings tabs */
+.fwpp-settings-tabs { margin-bottom: 16px; }
+.fwpp-settings-head { margin: 10px 20px 0 2px; }
+.fwpp-settings-head .fwpp-settings-tabs { margin-bottom: 0; }
+
+/* Publish Plan: actions */
+.fwpp-plan__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
+.fwpp-plan__toolbar label { display: inline-flex; align-items: center; gap: 4px; }
+.fwpp-plan__actions { width: 380px; text-align: right; white-space: nowrap; }
+.fwpp-plan__date { width: 130px; min-height: 26px; padding: 0 4px; font-size: 12px; vertical-align: middle; }
+.fwpp-plan__time { width: 96px; min-height: 26px; padding: 0 4px; font-size: 12px; vertical-align: middle; }
+.fwpp-plan__ok.is-on { background: #00a32a; border-color: #00a32a; color: #fff; }
+.fwpp-plan__day-add { margin-top: 8px; }
+.fwpp-plan__day-add.is-open { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px 14px; }
+.fwpp-plan__material { min-width: 320px; max-width: 520px; }
+.fwpp-plan__add-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 10px; background: transparent; border: 1px dashed #c3c4c7; border-radius: 8px; color: #2271b1; font-size: 13px; cursor: pointer; }
+.fwpp-plan__add-btn:hover { background: #f6f7f7; border-color: #2271b1; }
+.fwpp-plan__add-btn .dashicons { font-size: 16px; width: 16px; height: 16px; }
+.fwpp-plan__links { font-size: 11px; margin-left: 6px; }
+.fwpp-plan__row--raw td { opacity: .85; }
+.fwpp-gap--queued { background: #c9ecd9 !important; font-weight: 600; }
+.fwpp-gap--scheduled { background: #e0e7ff !important; }
+#fwpp-publish-plan.is-busy { opacity: .55; pointer-events: none; }

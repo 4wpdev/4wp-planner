@@ -718,7 +718,7 @@
 	}
 
 	function projectAdminLinks( project ) {
-		var links = [ [ 'admin.php?page=fwpp-plans', 'Plans' ], [ 'admin.php?page=fwpp-items', 'Items' ] ];
+		var links = [ [ 'admin.php?page=fwpp-plans', 'Plans' ], [ 'admin.php?page=fwpp-items', 'Kanban' ] ];
 		if ( project.project_type !== 'entities' ) {
 			links.push( [ 'edit-tags.php?taxonomy=fwpp_metric&post_type=fwpp_plan', 'Metrics' ] );
 		} else {
