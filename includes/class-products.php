@@ -1,6 +1,6 @@
 <?php
 /**
- * Products: taxonomy of released things (plugins, themes, services…).
+ * Products: taxonomy of things we run (products, courses, series, groups).
  *
  * Identity = term slug. Any public record that has a term with the same slug
  * in any of its taxonomies (tag, video-series, faq-category…) belongs to the product.
@@ -18,7 +18,41 @@ final class Products {
 	public const TAXONOMY   = 'fwpp_product';
 	public const OPTION_TAG = 'fwpp_tag_post_types';
 
-	private const NONCE = 'fwpp_products_tags';
+	private const NONCE     = 'fwpp_products_tags';
+	private const META_TYPE = '_fwpp_type';
+
+	/**
+	 * Types of a term. Terms saved before types existed are products.
+	 *
+	 * @return array<string, string> key => label
+	 */
+	public static function types(): array {
+		return array(
+			'product' => __( 'Product (plugin)', '4wp-planner' ),
+			'course'  => __( 'Course', '4wp-planner' ),
+			'series'  => __( 'Series', '4wp-planner' ),
+			'group'   => __( 'Group', '4wp-planner' ),
+		);
+	}
+
+	public static function type( int $term_id ): string {
+		$type = (string) get_term_meta( $term_id, self::META_TYPE, true );
+		return isset( self::types()[ $type ] ) ? $type : 'product';
+	}
+
+	public static function set_type( int $term_id, string $type ): void {
+		if ( isset( self::types()[ $type ] ) ) {
+			update_term_meta( $term_id, self::META_TYPE, $type );
+		}
+	}
+
+	private static function type_select( string $current ): string {
+		$html = '<select name="fwpp_type" id="fwpp_type">';
+		foreach ( self::types() as $key => $label ) {
+			$html .= '<option value="' . esc_attr( $key ) . '"' . selected( $key, $current, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		return $html . '</select>';
+	}
 
 	public static function boot(): void {
 		add_action( 'init', array( self::class, 'register' ), 11 );
@@ -40,7 +74,7 @@ final class Products {
 			self::TAXONOMY,
 			Post_Types::ITEM,
 			array(
-				'labels'            => array(
+				'labels'             => array(
 					'name'          => __( 'Products', '4wp-planner' ),
 					'singular_name' => __( 'Product', '4wp-planner' ),
 					'add_new_item'  => __( 'Add product', '4wp-planner' ),
@@ -48,15 +82,17 @@ final class Products {
 					'search_items'  => __( 'Search products', '4wp-planner' ),
 					'not_found'     => __( 'No products.', '4wp-planner' ),
 				),
-				'public'            => false,
-				'show_ui'           => true,
-				'show_in_menu'      => false,
-				'show_in_nav_menus' => false,
-				'show_tagcloud'     => false,
-				'show_in_rest'      => false,
-				'hierarchical'      => false,
-				'rewrite'           => false,
-				'meta_box_cb'       => false,
+				'public'             => false,
+				'show_ui'            => true,
+				'show_in_menu'       => false,
+				'show_in_nav_menus'  => false,
+				'show_tagcloud'      => false,
+				'show_in_rest'       => false,
+				'hierarchical'       => false,
+				'rewrite'            => false,
+				'meta_box_cb'        => false,
+				// Records get the tag in the planner box (Swimlane_Fields); free text would create stray products.
+				'show_in_quick_edit' => false,
 			)
 		);
 	}
@@ -140,6 +176,7 @@ final class Products {
 	public static function add_fields(): void {
 		wp_nonce_field( 'fwpp_product_save', 'fwpp_product_nonce' );
 		echo '<p class="description">' . esc_html__( 'Slug is the product identity: records with a term of the same slug (tag, video-series, FAQ category…) belong to it.', '4wp-planner' ) . '</p>';
+		echo '<div class="form-field"><label for="fwpp_type">' . esc_html__( 'Type', '4wp-planner' ) . '</label>' . self::type_select( 'product' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		foreach ( self::fields() as $name => $conf ) {
 			echo '<div class="form-field"><label for="' . esc_attr( $name ) . '">' . esc_html( $conf[0] ) . '</label><input type="text" name="' . esc_attr( $name ) . '" id="' . esc_attr( $name ) . '" placeholder="' . esc_attr( $conf[1] ) . '"></div>';
 		}
@@ -153,6 +190,7 @@ final class Products {
 			'fwpp_wporg'    => $meta['wporg'],
 			'fwpp_github'   => $meta['github'],
 		);
+		echo '<tr class="form-field"><th scope="row"><label for="fwpp_type">' . esc_html__( 'Type', '4wp-planner' ) . '</label></th><td>' . self::type_select( self::type( $term->term_id ) ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		foreach ( self::fields() as $name => $conf ) {
 			echo '<tr class="form-field"><th scope="row"><label for="' . esc_attr( $name ) . '">' . esc_html( $conf[0] ) . '</label></th><td><input type="text" name="' . esc_attr( $name ) . '" id="' . esc_attr( $name ) . '" value="' . esc_attr( $values[ $name ] ) . '" placeholder="' . esc_attr( $conf[1] ) . '"></td></tr>';
 		}
@@ -165,6 +203,7 @@ final class Products {
 		$page   = isset( $_POST['fwpp_page_url'] ) ? esc_url_raw( wp_unslash( (string) $_POST['fwpp_page_url'] ) ) : '';
 		$wporg  = isset( $_POST['fwpp_wporg'] ) ? sanitize_title( wp_unslash( (string) $_POST['fwpp_wporg'] ) ) : '';
 		$github = isset( $_POST['fwpp_github'] ) ? esc_url_raw( wp_unslash( (string) $_POST['fwpp_github'] ) ) : '';
+		self::set_type( $term_id, isset( $_POST['fwpp_type'] ) ? sanitize_key( wp_unslash( (string) $_POST['fwpp_type'] ) ) : '' );
 		update_term_meta( $term_id, '_fwpp_page_url', $page );
 		update_term_meta( $term_id, '_fwpp_wporg', $wporg );
 		update_term_meta( $term_id, '_fwpp_github', $github );
@@ -172,6 +211,7 @@ final class Products {
 
 	public static function columns( array $columns ): array {
 		unset( $columns['posts'], $columns['description'] );
+		$columns['fwpp_type']      = __( 'Type', '4wp-planner' );
 		$columns['fwpp_links']     = __( 'Links', '4wp-planner' );
 		$columns['fwpp_materials'] = __( 'Linked records', '4wp-planner' );
 		return $columns;
@@ -186,6 +226,9 @@ final class Products {
 		$term = get_term( (int) $term_id, self::TAXONOMY );
 		if ( ! $term instanceof \WP_Term ) {
 			return (string) $content;
+		}
+		if ( 'fwpp_type' === $column ) {
+			return esc_html( self::types()[ self::type( $term->term_id ) ] );
 		}
 		if ( 'fwpp_links' === $column ) {
 			$m     = self::meta( $term->term_id );
@@ -202,7 +245,7 @@ final class Products {
 			return $links ? implode( ' · ', $links ) : '—';
 		}
 		if ( 'fwpp_materials' === $column ) {
-			return (string) count( self::material_ids( $term->slug ) );
+			return '<a href="' . esc_url( Swimlanes::url( $term->term_id ) ) . '">' . count( self::records( $term ) ) . '</a>';
 		}
 		return (string) $content;
 	}
@@ -268,6 +311,15 @@ final class Products {
 		return $cache[ $slug ];
 	}
 
+	/**
+	 * Records of a term: its composition from the product edit screen, otherwise by slug.
+	 *
+	 * @return int[]
+	 */
+	public static function records( \WP_Term $term ): array {
+		return Swimlanes::is_composed( $term->term_id ) ? Swimlanes::material_ids( $term->term_id ) : self::material_ids( $term->slug );
+	}
+
 	/* ---------- Data for REST ---------- */
 
 	/**
@@ -302,7 +354,8 @@ final class Products {
 						self::matching_terms( $term->slug )
 					)
 				),
-				'materials' => count( self::material_ids( $term->slug ) ),
+				'type'      => self::type( $term->term_id ),
+				'materials' => count( self::records( $term ) ),
 			);
 		}
 		return $out;
@@ -318,7 +371,7 @@ final class Products {
 		if ( ! $term instanceof \WP_Term ) {
 			return null;
 		}
-		$ids       = self::material_ids( $term->slug );
+		$ids       = self::records( $term );
 		$materials = Series_Stats::materials( $ids, $start, $end );
 
 		$by_type = array();

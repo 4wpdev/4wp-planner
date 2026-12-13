@@ -731,7 +731,7 @@
 			links.push( [ 'edit-tags.php?taxonomy=fwpp_metric&post_type=fwpp_plan', 'Metrics' ] );
 		} else {
 			entitySources( project ).forEach( function ( src ) {
-				if ( src === 'products' ) {
+				if ( src === 'products' || src.indexOf( 'products:' ) === 0 ) {
 					links.push( [ 'edit-tags.php?taxonomy=fwpp_product&post_type=fwpp_item', 'Products' ] );
 				} else if ( src.indexOf( 'taxonomy:' ) === 0 ) {
 					links.push( [ 'edit-tags.php?taxonomy=' + encodeURIComponent( src.slice( 9 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Terms' ] );

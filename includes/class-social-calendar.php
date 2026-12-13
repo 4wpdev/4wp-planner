@@ -35,11 +35,8 @@ final class Social_Calendar {
 	private static function ids_for_source( string $source ): array {
 		$ids = array();
 		foreach ( Entities::list( $source ) as $entity ) {
-			foreach ( Products::material_ids( (string) $entity['slug'] ) as $id ) {
+			foreach ( Entities::records( $entity ) as $id ) {
 				$ids[ (int) $id ] = true;
-			}
-			if ( 'record' === $entity['kind'] ) {
-				$ids[ (int) $entity['id'] ] = true;
 			}
 		}
 		return $ids;

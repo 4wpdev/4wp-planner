@@ -39,6 +39,10 @@ final class Plugin {
 		require_once FWPP_PATH . 'includes/class-gaps.php';
 		require_once FWPP_PATH . 'includes/class-publish-plan.php';
 		require_once FWPP_PATH . 'includes/class-playbook.php';
+		require_once FWPP_PATH . 'includes/class-swimlane-seo.php';
+		require_once FWPP_PATH . 'includes/class-swimlanes.php';
+		require_once FWPP_PATH . 'includes/class-swimlanes-screen.php';
+		require_once FWPP_PATH . 'includes/class-swimlane-fields.php';
 		require_once FWPP_PATH . 'includes/class-admin.php';
 
 		add_action( 'init', array( Post_Types::class, 'register' ) );
@@ -50,6 +54,8 @@ final class Plugin {
 		Gaps::boot();
 		Publish_Plan::boot();
 		Playbook::boot();
+		Swimlanes::boot();
+		Swimlane_Fields::boot();
 		Admin::boot();
 		Item_Sync::boot();
 		add_action( 'admin_init', array( Google_Sync::class, 'handle_oauth_callback' ), 5 );

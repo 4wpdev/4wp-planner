@@ -32,6 +32,7 @@ final class Admin {
 
 		$pages = array(
 			'fwpp-planner'      => array( __( 'Planner Overview', '4wp-planner' ), 'render_dashboard' ),
+			'fwpp-swimlanes'    => array( __( 'Swimlanes', '4wp-planner' ), 'render_swimlanes' ),
 			'fwpp-gaps'         => array( __( 'Content Gaps', '4wp-planner' ), 'render_gaps' ),
 			'fwpp-publish-plan' => array( __( 'Content Publish Plan', '4wp-planner' ), 'render_publish_plan' ),
 			'fwpp-items'        => array( __( 'Planner Kanban', '4wp-planner' ), 'render_items' ),
@@ -113,6 +114,11 @@ final class Admin {
 		}
 
 		wp_enqueue_style( 'fwpp-admin', FWPP_URL . 'assets/admin.css', array(), FWPP_VERSION );
+
+		if ( false !== strpos( $hook, '_page_fwpp-swimlanes' ) ) {
+			Swimlanes_Screen::enqueue();
+			return;
+		}
 
 		if ( 'toplevel_page_fwpp-planner' === $hook ) {
 			Social_Calendar::enqueue();
@@ -204,6 +210,10 @@ final class Admin {
 		echo '<p class="description">' . esc_html__( 'Internal gap analysis — overdue, missing dates, release without announce.', '4wp-planner' ) . '</p>';
 		echo '<div id="fwpp-insights" class="fwpp-panel">' . self::skeleton( 'rows', 4 ) . '</div>';
 		self::wrap_end();
+	}
+
+	public static function render_swimlanes(): void {
+		Swimlanes_Screen::render();
 	}
 
 	public static function render_gaps(): void {

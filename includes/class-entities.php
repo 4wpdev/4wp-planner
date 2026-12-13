@@ -3,7 +3,8 @@
  * Project entities: what an "entities" project tracks.
  *
  * Source:
- * - products          → terms of the Products taxonomy (with page / WP.org / GitHub)
+ * - products          → Products terms of the type "product" (with page / WP.org / GitHub)
+ * - products:{type}   → Products terms of another type (course, series, group)
  * - taxonomy:{name}   → terms of any taxonomy (e.g. video-series)
  * - post_type:{name}  → records of any CPT (e.g. video, plugin page)
  * A project may combine several sources of any kind, stored comma-separated.
@@ -31,6 +32,11 @@ final class Entities {
 	 */
 	public static function sources(): array {
 		$out = array( 'products' => 'Products (Planner)' );
+		foreach ( Products::types() as $type => $label ) {
+			if ( 'product' !== $type ) {
+				$out[ 'products:' . $type ] = $label . ' (Planner)';
+			}
+		}
 		foreach ( get_taxonomies( array( 'public' => true ), 'objects' ) as $tax ) {
 			if ( in_array( $tax->name, array( 'post_format', 'nav_menu' ), true ) ) {
 				continue;
@@ -98,7 +104,8 @@ final class Entities {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function list_one( string $source ): array {
-		if ( 'products' === $source ) {
+		if ( 'products' === $source || 0 === strpos( $source, 'products:' ) ) {
+			$type = 'products' === $source ? 'product' : substr( $source, 9 );
 			return array_map(
 				static function ( array $p ): array {
 					return array(
@@ -111,7 +118,14 @@ final class Entities {
 						'github'   => $p['github'],
 					);
 				},
-				Products::all()
+				array_values(
+					array_filter(
+						Products::all(),
+						static function ( array $p ) use ( $type ): bool {
+							return $type === $p['type'];
+						}
+					)
+				)
 			);
 		}
 
@@ -185,11 +199,7 @@ final class Entities {
 		$out      = array();
 
 		foreach ( $entities as $entity ) {
-			$ids = Products::material_ids( (string) $entity['slug'] );
-			if ( 'record' === $entity['kind'] ) {
-				$ids[] = (int) $entity['id'];
-				$ids   = array_values( array_unique( $ids ) );
-			}
+			$ids = self::records( $entity );
 			$materials = Series_Stats::materials( $ids, $start, $end );
 
 			$by_type = array();
@@ -252,6 +262,24 @@ final class Entities {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Records of one entity.
+	 *
+	 * @param array<string, mixed> $entity Entity of list().
+	 * @return int[]
+	 */
+	public static function records( array $entity ): array {
+		if ( 'product' === $entity['kind'] ) {
+			$term = get_term( (int) $entity['id'], Products::TAXONOMY );
+			return $term instanceof \WP_Term ? Products::records( $term ) : array();
+		}
+		$ids = Products::material_ids( (string) $entity['slug'] );
+		if ( 'record' === $entity['kind'] ) {
+			$ids[] = (int) $entity['id'];
+		}
+		return array_values( array_unique( $ids ) );
 	}
 
 	/**
