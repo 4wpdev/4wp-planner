@@ -22,6 +22,7 @@ final class Swimlanes {
 	private const META_MAIN    = '_fwpp_sl_main';
 	private const META_TERMS   = '_fwpp_sl_terms';
 	private const META_EXCLUDE = '_fwpp_sl_exclude';
+	private const META_SKIP    = '_fwpp_sl_skip_terms';
 
 	/** Post meta: the page a material leads to. 'default' or platform key => record id. */
 	public const META_PROMOTES = '_fwpp_promotes';
@@ -61,7 +62,7 @@ final class Swimlanes {
 	}
 
 	/**
-	 * @return array{main: int, terms: string[], exclude: int[]}
+	 * @return array{main: int, terms: string[], skip: string[], exclude: int[]}
 	 */
 	public static function config( int $id ): array {
 		$main = (int) get_term_meta( $id, self::META_MAIN, true );
@@ -69,6 +70,8 @@ final class Swimlanes {
 			// A product has its page on the site already.
 			'main'    => $main ? $main : Products::meta( $id )['page_id'],
 			'terms'   => array_values( array_filter( (array) get_term_meta( $id, self::META_TERMS, true ) ) ),
+			// Terms of the same slug that were turned off.
+			'skip'    => array_values( array_filter( (array) get_term_meta( $id, self::META_SKIP, true ) ) ),
 			'exclude' => self::ids( get_term_meta( $id, self::META_EXCLUDE, true ) ),
 		);
 	}
@@ -96,7 +99,7 @@ final class Swimlanes {
 	/** Composition was set on the product. Without it records are found by the slug, as before. */
 	public static function is_composed( int $id ): bool {
 		return get_term_meta( $id, self::META_MAIN, true ) || get_term_meta( $id, self::META_TERMS, true )
-			|| get_term_meta( $id, self::META_EXCLUDE, true ) || self::tagged( $id );
+			|| get_term_meta( $id, self::META_EXCLUDE, true ) || get_term_meta( $id, self::META_SKIP, true ) || self::tagged( $id );
 	}
 
 	/**
@@ -139,8 +142,23 @@ final class Swimlanes {
 	}
 
 	/**
-	 * Records that belong to the group: main + groups by term + modules − hidden, and always those with the product tag.
-	 * No terms chosen: terms with the same slug, the identity rule of Products.
+	 * Terms with the slug of the product, the identity rule of Products: found automatically.
+	 *
+	 * @return array<string, WP_Term> Rule "taxonomy:slug" => term.
+	 */
+	public static function auto_terms( int $id ): array {
+		$self = self::get( $id );
+		$out  = array();
+		foreach ( $self ? Products::matching_terms( $self->slug ) : array() as $term ) {
+			if ( $term->count ) {
+				$out[ $term->taxonomy . ':' . $term->slug ] = $term;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Records that belong to the group: main + terms of the same slug + chosen terms + modules − hidden, and always those with the product tag.
 	 *
 	 * @return int[]
 	 */
@@ -149,13 +167,11 @@ final class Swimlanes {
 		$ids    = $config['main'] ? array( $config['main'] ) : array();
 
 		$terms = array_filter( array_map( array( self::class, 'term' ), $config['terms'] ) );
-		if ( ! $config['terms'] ) {
-			$self  = self::get( $id );
-			$terms = $self ? Products::matching_terms( $self->slug ) : array();
-		}
-		$ids = array_merge( $ids, self::records_of_terms( $terms ) );
+		$terms = array_merge( array_values( $terms ), array_values( array_diff_key( self::auto_terms( $id ), array_flip( $config['skip'] ) ) ) );
+		$ids   = array_merge( $ids, self::records_of_terms( $terms ) );
 		$fixed = array_merge( $config['main'] ? array( $config['main'] ) : array(), self::tagged( $id ) );
-		$ids   = array_merge( $ids, $fixed );
+		// Before modules: a hidden course does not bring them.
+		$ids = array_merge( array_diff( $ids, $config['exclude'] ), $fixed );
 		foreach ( array_unique( $ids ) as $one ) {
 			$ids = array_merge( $ids, self::module_ids( (int) $one ) );
 		}
@@ -587,7 +603,7 @@ final class Swimlanes {
 					),
 					'kind' => array(
 						'type'    => 'string',
-						'enum'    => array( 'record', 'term' ),
+						'enum'    => array( 'record', 'course', 'term' ),
 						'default' => 'record',
 					),
 				),
@@ -624,7 +640,7 @@ final class Swimlanes {
 
 		$posts = get_posts(
 			array(
-				'post_type'      => array_values( array_diff( get_post_types( array( 'public' => true ) ), self::skipped_types() ) ),
+				'post_type'      => 'course' === $request['kind'] ? 'lms_course' : array_values( array_diff( get_post_types( array( 'public' => true ) ), self::skipped_types() ) ),
 				'post_status'    => self::STATUSES,
 				's'              => $q,
 				'search_columns' => array( 'post_title', 'post_name' ),
@@ -667,8 +683,9 @@ final class Swimlanes {
 	 * @param string[] $rules Term rules.
 	 * @param int[]    $add   Records to tag.
 	 * @param int[]    $hide  Records to hide.
+	 * @param string[] $skip  Automatic terms turned off.
 	 */
-	public static function save( int $id, int $main, array $rules, array $add, array $hide ): void {
+	public static function save( int $id, int $main, array $rules, array $add, array $hide, array $skip = array() ): void {
 		$config = self::config( $id );
 		if ( $config['main'] && $config['main'] !== $main ) {
 			// The former main material stays in the group.
@@ -684,6 +701,7 @@ final class Swimlanes {
 		}
 		update_term_meta( $id, self::META_MAIN, $main );
 		update_term_meta( $id, self::META_TERMS, array_values( array_unique( array_filter( $rules, static fn( string $rule ): bool => null !== self::term( $rule ) ) ) ) );
+		update_term_meta( $id, self::META_SKIP, array_values( array_unique( $skip ) ) );
 		update_term_meta( $id, self::META_EXCLUDE, self::ids( array_merge( array_diff( $config['exclude'], $add ), $hide ) ) );
 	}
 }

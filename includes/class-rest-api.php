@@ -206,11 +206,24 @@ final class Rest_API {
 			'fwpp/v1',
 			'/products',
 			array(
-				'methods'             => 'GET',
-				'callback'            => static function (): \WP_REST_Response {
-					return new \WP_REST_Response( Products::all(), 200 );
-				},
-				'permission_callback' => array( self::class, 'can_manage' ),
+				array(
+					'methods'             => 'GET',
+					'callback'            => static function (): \WP_REST_Response {
+						return new \WP_REST_Response( Products::all(), 200 );
+					},
+					'permission_callback' => array( self::class, 'can_manage' ),
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => static function ( \WP_REST_Request $request ) {
+						$product = Products::create( $request->get_params() );
+						return is_wp_error( $product ) ? $product : new \WP_REST_Response( $product, 201 );
+					},
+					// Same capability as the product form in the admin.
+					'permission_callback' => static function (): bool {
+						return current_user_can( 'manage_categories' );
+					},
+				),
 			)
 		);
 

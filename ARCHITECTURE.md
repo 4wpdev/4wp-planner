@@ -53,8 +53,8 @@ Project 1 ── * Plan 1 ── * Item *
 One screen per `fwpp_product` term. Time goes down, the site (source) is the first lane, platforms and SEO are read-only lanes next to it. A row = a material on the day it appeared on the site, or its repost on a later day. Details are in tooltips: hover shows, a click pins; cards of materials have one fixed size.
 
 - Term type (`_fwpp_type`): `product` (default) / `course` / `series` / `group`.
-- A record belongs to a product by the product tag: the private `fwpp_product` term on the record itself. Also by term meta: `_fwpp_sl_main`, `_fwpp_sl_terms` (`taxonomy:slug`), modules of its courses, minus `_fwpp_sl_exclude` (hidden). Nothing set = records with a term of the same slug.
-- The swimlane is view only. Materials are added and hidden on the product edit screen or by the tag in the "4WP Planner" box of a record (`Swimlane_Fields`).
+- A record belongs to a product by the product tag: the private `fwpp_product` term on the record itself. Also by term meta: `_fwpp_sl_main`, `_fwpp_sl_terms` (`taxonomy:slug`), modules of its courses, minus `_fwpp_sl_exclude` (hidden). Terms with the slug of the product are always added automatically, minus those turned off in `_fwpp_sl_skip_terms`.
+- The swimlane is view only. Materials are added on the "Add product" form and the product edit screen (hidden only on the latter) or by the tag in the "4WP Planner" box of a record (`Swimlane_Fields`).
 - Promoted page: post meta `_fwpp_promotes` = `default` or platform key => record id. Drawn as a solid line from a publication to the page, on hover.
 - `Products::records( $term )` is the only source of "records of a term" (Swimlanes, Products, Overview).
 - Focus keyword position: a check of Positions if the site was found, otherwise Search Console for this phrase and this page (longest period), otherwise no data.
@@ -68,6 +68,7 @@ One screen per `fwpp_product` term. Time goes down, the site (source) is the fir
 - `/plans`, `/plans/{id}` — fields: `metric`, `target` (T1), `fact` (F1), `highlights` (T3)
 - `/plans/{id}/report` — 3T5F: T1–T3, F1–F2 (F3–F5 = null until metric providers)
 - `/items`, `/items/{id}` — filters: `project_id`, `plan_id`
+- `/products` — GET list, POST create (`name`, `slug`, `type`, `description`, `page_url`, `wporg`, `github`; an existing slug = 409). Ability: `forwp-planner/create-product`
 - `/calendars`, `/calendars/{id}`
 - `/swimlanes/search?q=&kind=record|term`
 - `/insights`

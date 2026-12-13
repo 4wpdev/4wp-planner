@@ -20,7 +20,7 @@ final class Swimlanes_Screen {
 			if ( 'css' === $ext ) {
 				wp_enqueue_style( 'fwpp-swimlanes', FWPP_URL . $file, array(), $ver );
 			} else {
-				wp_enqueue_script( 'fwpp-swimlanes', FWPP_URL . $file, array(), $ver, true );
+				wp_enqueue_script( 'fwpp-swimlanes', FWPP_URL . $file, array( 'jquery' ), $ver, true );
 			}
 		}
 		wp_localize_script(
@@ -30,6 +30,7 @@ final class Swimlanes_Screen {
 				'search'  => esc_url_raw( rest_url( 'fwpp/v1/swimlanes/search' ) ),
 				'nonce'   => wp_create_nonce( 'wp_rest' ),
 				'nothing' => __( 'Nothing found', '4wp-planner' ),
+				'added'   => __( 'Already added', '4wp-planner' ),
 				'error'   => __( 'Search failed', '4wp-planner' ),
 				'remove'  => __( 'Remove', '4wp-planner' ),
 				'open'    => __( 'Open publication', '4wp-planner' ),
@@ -207,7 +208,7 @@ final class Swimlanes_Screen {
 			echo '<td class="fwpp-sl-source"><div><i class="fwpp-sl-dot is-' . ( $row['origin'] ? 'site' : 'echo' ) . '"></i><span class="dashicons ' . esc_attr( $icon ) . '" aria-hidden="true"></span>';
 			echo '<a href="' . esc_url( $m['url'] ) . '" target="_blank" rel="noopener" data-card="' . (int) $m['id'] . '"><b>' . esc_html( $row['origin'] ? $m['label'] : __( 'Repost', '4wp-planner' ) ) . '</b> ' . esc_html( $m['title'] ) . '</a>';
 			if ( $row['origin'] && '' !== $m['edit'] ) {
-				echo '<span class="fwpp-sl-tools"><a href="' . esc_url( $m['edit'] ) . '" aria-label="' . esc_attr__( 'Edit material', '4wp-planner' ) . '" title="' . esc_attr__( 'Edit material', '4wp-planner' ) . '"><span class="dashicons dashicons-edit"></span></a></span>';
+				echo '<span class="fwpp-sl-tools"><a href="' . esc_url( $m['url'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr__( 'View material', '4wp-planner' ) . '" title="' . esc_attr__( 'View material', '4wp-planner' ) . '"><span class="dashicons dashicons-visibility"></span></a><a href="' . esc_url( $m['edit'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr__( 'Edit material', '4wp-planner' ) . '" title="' . esc_attr__( 'Edit material', '4wp-planner' ) . '"><span class="dashicons dashicons-edit"></span></a></span>';
 			}
 			if ( $row['origin'] && isset( $leads[ $m['id'] ] ) ) {
 				/* translators: %d: number of publications */

@@ -147,12 +147,21 @@ tr:not(:hover, :focus-within) .fwpp-sl-tools + .fwpp-sl-in { margin-left: auto; 
 .fwpp-sl-seo { align-items: start; }
 .fwpp-sl-seo .fwpp-panel { margin-top: 0; min-width: 0; max-height: 420px; overflow: auto; }
 
+/* Folded blocks of the Products screen */
+.fwpp-sl-more { margin: 16px 0; }
+.fwpp-sl-more summary { cursor: pointer; font-weight: 600; }
+.fwpp-sl-more[open] summary { margin-bottom: 8px; }
+.fwpp-sl-more .button { margin-top: 12px; }
+
 /* Picker */
 .fwpp-sl-picker { position: relative; max-width: 560px; }
 .fwpp-sl-picked { display: flex; flex-wrap: wrap; gap: 6px; }
 .fwpp-sl-picked:not(:empty) { margin-bottom: 8px; }
 .fwpp-sl-pick { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid #8c8f94; border-radius: 4px; background: #f6f7f7; }
 .fwpp-sl-pick button { padding: 0 2px; border: 0; background: none; cursor: pointer; font-size: 16px; line-height: 1; }
+/* One value only: no search until it is removed. */
+.fwpp-sl-picker[data-many="0"]:has(.fwpp-sl-pick) input[type="search"] { display: none; }
+.fwpp-sl-auto { margin: 4px 0 12px; }
 .fwpp-sl-results { position: absolute; z-index: 10; left: 0; right: 0; max-height: 280px; margin: 2px 0 0; overflow-y: auto; border: 1px solid #8c8f94; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); }
 .fwpp-sl-results li { margin: 0; padding: 8px 10px; }
 .fwpp-sl-results li:has(button) { padding: 0; }

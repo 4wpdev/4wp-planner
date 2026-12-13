@@ -58,7 +58,7 @@ final class Products {
 		add_action( 'init', array( self::class, 'register' ), 11 );
 		add_action( 'init', array( self::class, 'attach_tags' ), 20 );
 		add_action( 'admin_init', array( self::class, 'save_tags_setting' ) );
-		add_action( self::TAXONOMY . '_pre_add_form', array( self::class, 'render_tags_setting' ) );
+		add_action( 'after-' . self::TAXONOMY . '-table', array( self::class, 'render_tags_setting' ) );
 		add_action( self::TAXONOMY . '_add_form_fields', array( self::class, 'add_fields' ) );
 		add_action( self::TAXONOMY . '_edit_form_fields', array( self::class, 'edit_fields' ) );
 		add_action( 'created_' . self::TAXONOMY, array( self::class, 'save' ) );
@@ -121,8 +121,8 @@ final class Products {
 
 	public static function render_tags_setting(): void {
 		$enabled = self::tag_post_types();
-		echo '<div class="form-wrap"><h2>' . esc_html__( 'Tags for post types', '4wp-planner' ) . '</h2>';
-		echo '<p>' . esc_html__( 'A record belongs to a product when it has a term with the same slug. Add classic tags to post types that have none.', '4wp-planner' ) . '</p>';
+		echo '<details class="fwpp-sl-more"><summary>' . esc_html__( 'Tags for post types', '4wp-planner' ) . '</summary>';
+		echo '<p class="description">' . esc_html__( 'One setting for the whole site, not for one product: turns on classic tags for post types that have none.', '4wp-planner' ) . '</p>';
 		echo '<form method="post">';
 		wp_nonce_field( self::NONCE, 'fwpp_products_tags_nonce' );
 		echo '<input type="hidden" name="fwpp_products_tags_submit" value="1">';
@@ -134,7 +134,7 @@ final class Products {
 			echo '<label style="display:block"><input type="checkbox" name="fwpp_tag_post_types[]" value="' . esc_attr( $type->name ) . '"' . checked( in_array( $type->name, $enabled, true ) || $native, true, false ) . disabled( $native, true, false ) . '> ' . esc_html( $type->labels->name ) . ' <code>' . esc_html( $type->name ) . '</code>' . ( $native ? ' — ' . esc_html__( 'has tags', '4wp-planner' ) : '' ) . '</label>';
 		}
 		submit_button( __( 'Save tag settings', '4wp-planner' ), 'secondary', 'submit', false );
-		echo '</form><hr></div>';
+		echo '</form></details>';
 	}
 
 	public static function save_tags_setting(): void {
@@ -175,11 +175,13 @@ final class Products {
 
 	public static function add_fields(): void {
 		wp_nonce_field( 'fwpp_product_save', 'fwpp_product_nonce' );
-		echo '<p class="description">' . esc_html__( 'Slug is the product identity: records with a term of the same slug (tag, video-series, FAQ category…) belong to it.', '4wp-planner' ) . '</p>';
 		echo '<div class="form-field"><label for="fwpp_type">' . esc_html__( 'Type', '4wp-planner' ) . '</label>' . self::type_select( 'product' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		Swimlane_Fields::add_fields();
+		echo '<details class="fwpp-sl-more"><summary>' . esc_html__( 'Links: page, WordPress.org, GitHub', '4wp-planner' ) . '</summary>';
 		foreach ( self::fields() as $name => $conf ) {
 			echo '<div class="form-field"><label for="' . esc_attr( $name ) . '">' . esc_html( $conf[0] ) . '</label><input type="text" name="' . esc_attr( $name ) . '" id="' . esc_attr( $name ) . '" placeholder="' . esc_attr( $conf[1] ) . '"></div>';
 		}
+		echo '</details>';
 	}
 
 	public static function edit_fields( \WP_Term $term ): void {
@@ -200,13 +202,83 @@ final class Products {
 		if ( ! isset( $_POST['fwpp_product_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( (string) $_POST['fwpp_product_nonce'] ) ), 'fwpp_product_save' ) || ! current_user_can( 'manage_categories' ) ) {
 			return;
 		}
-		$page   = isset( $_POST['fwpp_page_url'] ) ? esc_url_raw( wp_unslash( (string) $_POST['fwpp_page_url'] ) ) : '';
-		$wporg  = isset( $_POST['fwpp_wporg'] ) ? sanitize_title( wp_unslash( (string) $_POST['fwpp_wporg'] ) ) : '';
-		$github = isset( $_POST['fwpp_github'] ) ? esc_url_raw( wp_unslash( (string) $_POST['fwpp_github'] ) ) : '';
-		self::set_type( $term_id, isset( $_POST['fwpp_type'] ) ? sanitize_key( wp_unslash( (string) $_POST['fwpp_type'] ) ) : '' );
-		update_term_meta( $term_id, '_fwpp_page_url', $page );
-		update_term_meta( $term_id, '_fwpp_wporg', $wporg );
-		update_term_meta( $term_id, '_fwpp_github', $github );
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in save_meta().
+		self::save_meta(
+			$term_id,
+			array(
+				'type'     => wp_unslash( (string) ( $_POST['fwpp_type'] ?? '' ) ),
+				'page_url' => wp_unslash( (string) ( $_POST['fwpp_page_url'] ?? '' ) ),
+				'wporg'    => wp_unslash( (string) ( $_POST['fwpp_wporg'] ?? '' ) ),
+				'github'   => wp_unslash( (string) ( $_POST['fwpp_github'] ?? '' ) ),
+			)
+		);
+		// phpcs:enable
+	}
+
+	/**
+	 * @param array<string, mixed> $data type, page_url, wporg, github (unslashed).
+	 */
+	private static function save_meta( int $term_id, array $data ): void {
+		self::set_type( $term_id, sanitize_key( (string) ( $data['type'] ?? '' ) ) );
+		update_term_meta( $term_id, '_fwpp_page_url', esc_url_raw( (string) ( $data['page_url'] ?? '' ) ) );
+		update_term_meta( $term_id, '_fwpp_wporg', sanitize_title( (string) ( $data['wporg'] ?? '' ) ) );
+		update_term_meta( $term_id, '_fwpp_github', esc_url_raw( (string) ( $data['github'] ?? '' ) ) );
+	}
+
+	/**
+	 * Create a product (REST, abilities). The capability is checked by the caller.
+	 *
+	 * @param array<string, mixed> $data name, slug, type, description, page_url, wporg, github (unslashed).
+	 * @return array<string, mixed>|\WP_Error Row of all() with links to the swimlane and the edit screen.
+	 */
+	public static function create( array $data ) {
+		$name = sanitize_text_field( (string) ( $data['name'] ?? '' ) );
+		$slug = sanitize_title( (string) ( $data['slug'] ?? '' ) );
+		$slug = '' !== $slug ? $slug : sanitize_title( $name );
+		if ( '' === $name || '' === $slug ) {
+			return new \WP_Error( 'fwpp_product_name', __( 'Product name is required.', '4wp-planner' ), array( 'status' => 400 ) );
+		}
+		$type = sanitize_key( (string) ( $data['type'] ?? '' ) );
+		if ( '' !== $type && ! isset( self::types()[ $type ] ) ) {
+			return new \WP_Error( 'fwpp_product_type', __( 'Unknown product type.', '4wp-planner' ), array( 'status' => 400 ) );
+		}
+		// The slug is the identity: never a second product as "slug-2".
+		$same = get_term_by( 'slug', $slug, self::TAXONOMY );
+		if ( $same instanceof \WP_Term ) {
+			/* translators: 1: product name, 2: slug, 3: term id */
+			return new \WP_Error( 'fwpp_product_exists', sprintf( __( 'Product “%1$s” with the slug %2$s already exists (id %3$d).', '4wp-planner' ), $same->name, $slug, $same->term_id ), array( 'status' => 409 ) );
+		}
+
+		$term = wp_insert_term(
+			wp_slash( $name ),
+			self::TAXONOMY,
+			array(
+				'slug'        => $slug,
+				'description' => wp_slash( sanitize_textarea_field( (string) ( $data['description'] ?? '' ) ) ),
+			)
+		);
+		if ( is_wp_error( $term ) ) {
+			$term->add_data( array( 'status' => 400 ) );
+			return $term;
+		}
+		$id = (int) $term['term_id'];
+		self::save_meta( $id, array( 'type' => '' !== $type ? $type : 'product' ) + $data );
+
+		$row = current( wp_list_filter( self::all(), array( 'id' => $id ) ) );
+		return array_merge(
+			(array) $row,
+			array(
+				'swimlane_url' => Swimlanes::url( $id ),
+				'edit_url'     => add_query_arg(
+					array(
+						'taxonomy'  => self::TAXONOMY,
+						'tag_ID'    => $id,
+						'post_type' => Post_Types::ITEM,
+					),
+					admin_url( 'term.php' )
+				),
+			)
+		);
 	}
 
 	public static function columns( array $columns ): array {

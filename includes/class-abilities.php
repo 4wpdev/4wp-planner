@@ -3,7 +3,7 @@
  * Abilities for AI agents (4WP MCP Connector): forwp-planner/*.
  *
  * Read: overview, projects, plans + 3T5F report, items, products, project entities, metrics, insights.
- * Write: create / update plans and items.
+ * Write: create products, create / update plans and items.
  * Every ability proxies the fwpp/v1 REST routes, so validation and rules stay in one place.
  *
  * @package ForWP\Planner
@@ -376,6 +376,49 @@ final class Abilities {
 				$read,
 				static function () {
 					return Playbook::get();
+				},
+			),
+			'create-product'   => array(
+				'Create product',
+				'Add a product, course, series or group to the planner. It appears in Products and in the Swimlanes list at once. Check list-products first: the slug is the identity and must be new. Site records that have a term with the same slug join automatically; the record behind page_url becomes the main material. Returns the product with swimlane_url and edit_url.',
+				self::schema(
+					array(
+						'name'        => array(
+							'type'      => 'string',
+							'minLength' => 1,
+						),
+						'slug'        => array(
+							'type'        => 'string',
+							'description' => 'Identity, e.g. 4wp-faq. Made from the name when empty.',
+						),
+						'type'        => array(
+							'type'        => 'string',
+							'enum'        => array_keys( Products::types() ),
+							'default'     => 'product',
+							'description' => 'product = plugin.',
+						),
+						'description' => array(
+							'type'        => 'string',
+							'description' => 'One line shown under the name in the Swimlanes list.',
+						),
+						'page_url'    => array(
+							'type'        => 'string',
+							'description' => 'Full URL of its page on this site.',
+						),
+						'wporg'       => array(
+							'type'        => 'string',
+							'description' => 'WordPress.org plugin slug.',
+						),
+						'github'      => array(
+							'type'        => 'string',
+							'description' => 'GitHub repository URL.',
+						),
+					),
+					array( 'name' )
+				),
+				$write,
+				static function ( $input = array() ) {
+					return self::rest( 'POST', 'products', (array) $input );
 				},
 			),
 			'create-plan'      => array(

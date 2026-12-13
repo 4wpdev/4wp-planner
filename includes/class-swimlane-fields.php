@@ -21,21 +21,75 @@ final class Swimlane_Fields {
 
 	public static function boot(): void {
 		add_action( Products::TAXONOMY . '_edit_form_fields', array( self::class, 'product_fields' ), 20 );
+		add_action( Products::TAXONOMY . '_pre_edit_form', array( self::class, 'open_top' ) );
+		add_action( Products::TAXONOMY . '_edit_form', array( self::class, 'open_bottom' ) );
+		add_action( 'created_' . Products::TAXONOMY, array( self::class, 'save_product' ) );
 		add_action( 'edited_' . Products::TAXONOMY, array( self::class, 'save_product' ) );
 		add_action( 'add_meta_boxes', array( self::class, 'add_box' ) );
 		add_action( 'save_post', array( self::class, 'save_record' ), 10, 2 );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
 	}
 
-	/** The product edit screen needs the search pickers. */
+	/** The product screens (list with the add form, edit) need the search pickers. */
 	public static function enqueue( string $hook ): void {
 		$screen = get_current_screen();
-		if ( 'term.php' === $hook && $screen && Products::TAXONOMY === $screen->taxonomy ) {
+		if ( in_array( $hook, array( 'term.php', 'edit-tags.php' ), true ) && $screen && Products::TAXONOMY === $screen->taxonomy ) {
 			Swimlanes_Screen::enqueue();
 		}
 	}
 
+	/* ---------- Add form ---------- */
+
+	/** Composition right in the "Add product" form; saved by save_product() like on the edit screen. */
+	public static function add_fields(): void {
+		echo '<input type="hidden" name="fwpp_sl_form" value="1">';
+		$fields = array(
+			array( 'fwpp_sl_course', 'course', false, __( 'Course', '4wp-planner' ), __( 'Title of the course…', '4wp-planner' ), __( 'Its modules are added automatically.', '4wp-planner' ) ),
+			array( 'fwpp_sl_main', 'record', false, __( 'Main material', '4wp-planner' ), __( 'Course, page, plugin… (optional)', '4wp-planner' ), '' ),
+			array( 'fwpp_sl_add', 'record', true, __( 'Pages, videos, articles', '4wp-planner' ), __( 'Start typing a title…', '4wp-planner' ), '' ),
+			array( 'fwpp_sl_terms', 'term', true, __( 'Taxonomies', '4wp-planner' ), __( 'Video series, category, tag…', '4wp-planner' ), __( 'All records of these terms are included, new ones too. Terms with the same slug as this product are added automatically.', '4wp-planner' ) ),
+		);
+		foreach ( $fields as list( $name, $kind, $many, $label, $placeholder, $help ) ) {
+			if ( 'course' === $kind && ! post_type_exists( 'lms_course' ) ) {
+				continue;
+			}
+			$field_id = str_replace( '_', '-', $name );
+			echo '<div class="form-field"><label for="' . esc_attr( $field_id ) . '">' . esc_html( $label ) . '</label>';
+			self::picker( $name, $kind, array(), $many, $placeholder, $field_id );
+			echo ( '' !== $help ? '<p>' . esc_html( $help ) . '</p>' : '' ) . '</div>';
+		}
+	}
+
 	/* ---------- Product edit screen ---------- */
+
+	public static function open_top( WP_Term $term ): void {
+		self::open_button( $term, 'button button-primary' );
+	}
+
+	public static function open_bottom( WP_Term $term ): void {
+		self::open_button( $term, 'button' );
+	}
+
+	/** In a new tab: the form may have unsaved changes. */
+	private static function open_button( WP_Term $term, string $css ): void {
+		echo '<p><a class="' . esc_attr( $css ) . '" href="' . esc_url( Swimlanes::url( $term->term_id ) ) . '" target="_blank">' . esc_html__( 'Open the swimlane', '4wp-planner' ) . '</a></p>';
+	}
+
+	/**
+	 * Courses among the materials.
+	 *
+	 * @param int[] $ids Record ids.
+	 * @return array<int, string> id => label
+	 */
+	private static function courses( array $ids ): array {
+		$out = array();
+		foreach ( $ids as $one ) {
+			if ( 'lms_course' === get_post_type( $one ) ) {
+				$out[ $one ] = Swimlanes::record_label( get_post( $one ) );
+			}
+		}
+		return $out;
+	}
 
 	public static function product_fields( WP_Term $term ): void {
 		$id     = $term->term_id;
@@ -47,15 +101,35 @@ final class Swimlane_Fields {
 			$rules[ $rule ] = $one ? Swimlanes::term_label( $one ) : $rule;
 		}
 
+		$ids = Swimlanes::material_ids( $id );
+
+		if ( post_type_exists( 'lms_course' ) ) {
+			$courses = self::courses( $ids );
+			echo '<tr class="form-field"><th scope="row"><label for="fwpp-sl-course">' . esc_html__( 'Course', '4wp-planner' ) . '</label></th><td>';
+			self::picker( 'fwpp_sl_course', 'course', $courses, count( $courses ) > 1, __( 'Title of the course…', '4wp-planner' ), 'fwpp-sl-course' );
+			foreach ( array_keys( $courses ) as $one ) {
+				echo '<input type="hidden" name="fwpp_sl_course_shown[]" value="' . (int) $one . '">';
+			}
+			echo '<p class="description">' . esc_html__( 'Its modules are added automatically.', '4wp-planner' ) . '</p></td></tr>';
+		}
+
 		echo '<tr class="form-field"><th scope="row"><label for="fwpp-sl-main">' . esc_html__( 'Main material', '4wp-planner' ) . '</label></th><td><input type="hidden" name="fwpp_sl_form" value="1">';
 		self::picker( 'fwpp_sl_main', 'record', $main ? array( $main->ID => Swimlanes::record_label( $main ) ) : array(), false, __( 'Course, page, plugin… (optional)', '4wp-planner' ), 'fwpp-sl-main' );
 		echo '</td></tr><tr class="form-field"><th scope="row"><label for="fwpp-sl-terms">' . esc_html__( 'Groups by term', '4wp-planner' ) . '</label></th><td>';
+		$auto = array_diff_key( Swimlanes::auto_terms( $id ), $rules );
+		if ( $auto ) {
+			/* translators: %s: product slug */
+			echo '<p>' . esc_html( sprintf( __( 'Found automatically by the slug “%s”:', '4wp-planner' ), $term->slug ) ) . '</p><ul class="fwpp-sl-auto">';
+			foreach ( $auto as $rule => $one ) {
+				echo '<li><label><input type="checkbox" name="fwpp_sl_auto[]" value="' . esc_attr( $rule ) . '"' . checked( in_array( $rule, $config['skip'], true ), false, false ) . '> ' . esc_html( Swimlanes::term_label( $one ) ) . '</label><input type="hidden" name="fwpp_sl_auto_shown[]" value="' . esc_attr( $rule ) . '"></li>';
+			}
+			echo '</ul>';
+		}
 		self::picker( 'fwpp_sl_terms', 'term', $rules, true, __( 'Video series, category, tag…', '4wp-planner' ), 'fwpp-sl-terms' );
-		echo '<p class="description">' . esc_html__( 'All records of these terms are included, new ones too. Empty: terms with the same slug as this product.', '4wp-planner' ) . '</p></td></tr>';
+		echo '<p class="description">' . esc_html__( 'All records of these terms are included, new ones too.', '4wp-planner' ) . '</p></td></tr>';
 
-		echo '<tr><th scope="row">' . esc_html__( 'Materials', '4wp-planner' ) . '</th><td><p><a href="' . esc_url( Swimlanes::url( $id ) ) . '">' . esc_html__( 'Open the swimlane', '4wp-planner' ) . '</a></p>';
+		echo '<tr><th scope="row">' . esc_html__( 'Materials', '4wp-planner' ) . '</th><td>';
 		$tagged = Swimlanes::tagged( $id );
-		$ids    = Swimlanes::material_ids( $id );
 		$hidden = array_diff( $config['exclude'], $ids );
 		$list   = array_merge( $ids, $hidden );
 		usort(
@@ -115,12 +189,30 @@ final class Swimlane_Fields {
 		$list = static function ( string $key ): array {
 			return isset( $_POST[ $key ] ) ? Swimlanes::ids( wp_unslash( $_POST[ $key ] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce checked above, absint in ids().
 		};
-		$rules = isset( $_POST['fwpp_sl_terms'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['fwpp_sl_terms'] ) ) : array();
+		$texts = static function ( string $key ): array {
+			return isset( $_POST[ $key ] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST[ $key ] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce checked above.
+		};
+		$config = Swimlanes::config( $id );
 
 		// Only the boxes that were on the form: a record tagged meanwhile elsewhere is left alone.
 		$shown = $list( 'fwpp_sl_shown' );
 		$on    = $list( 'fwpp_sl_on' );
-		Swimlanes::save( $id, $list( 'fwpp_sl_main' )[0] ?? 0, $rules, array_merge( $list( 'fwpp_sl_add' ), array_intersect( $shown, $on, Swimlanes::config( $id )['exclude'] ) ), array_diff( $shown, $on ) );
+		$main  = $list( 'fwpp_sl_main' )[0] ?? 0;
+
+		// A course taken out of its field leaves the group, also when it was the main material.
+		$was     = $list( 'fwpp_sl_course_shown' );
+		$courses = $list( 'fwpp_sl_course' );
+		$gone    = array_diff( $was, $courses );
+		$main    = in_array( $main, $gone, true ) ? 0 : $main;
+
+		// What was just added wins over its cleared box in the list of hidden ones.
+		$add  = array_merge( $list( 'fwpp_sl_add' ), array_diff( $courses, $was ) );
+		$hide = array_merge( array_diff( $shown, $on, $add ), $gone );
+
+		$auto = $texts( 'fwpp_sl_auto_shown' );
+		$skip = array_merge( array_diff( $config['skip'], $auto ), array_diff( $auto, $texts( 'fwpp_sl_auto' ) ) );
+
+		Swimlanes::save( $id, $main, $texts( 'fwpp_sl_terms' ), array_merge( $add, array_intersect( $shown, $on, $config['exclude'] ) ), $hide, $skip );
 	}
 
 	/**

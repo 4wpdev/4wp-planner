@@ -1,4 +1,4 @@
-/* global fwppSwimlanes */
+/* global fwppSwimlanes, jQuery */
 /**
  * Swimlanes: paths of later posts, tooltips, search pickers.
  */
@@ -257,6 +257,20 @@
 		} ).observe( board );
 	}
 
+	// WordPress adds a product without a reload and clears only visible text fields: clear the rest.
+	var addForm = document.getElementById( 'addtag' );
+	if ( addForm ) {
+		jQuery( document ).on( 'ajaxSuccess', function ( e, xhr, settings ) {
+			if ( String( settings.data ).indexOf( 'action=add-tag' ) === -1 || xhr.responseText.indexOf( '<wp_error' ) !== -1 ) {
+				return;
+			}
+			addForm.reset();
+			addForm.querySelectorAll( '.fwpp-sl-picked' ).forEach( function ( el ) {
+				el.textContent = '';
+			} );
+		} );
+	}
+
 	document.querySelectorAll( '.fwpp-sl-picker' ).forEach( function ( root ) {
 		var input = root.querySelector( 'input[type="search"]' );
 		var list = root.querySelector( '.fwpp-sl-results' );
@@ -302,7 +316,21 @@
 			}
 			input.value = '';
 			close();
-			input.focus();
+			// One value only: the field is hidden (CSS) until the value is removed.
+			( many ? input : picked.querySelector( 'button' ) ).focus();
+		}
+
+		// Values that are already here: chips, terms found automatically, checked materials.
+		function added() {
+			var from = root.dataset.kind === 'term' ? '[name="fwpp_sl_auto[]"]:checked' : '[name="fwpp_sl_on[]"]:checked, [name="fwpp_sl_add[]"], [name="fwpp_sl_course[]"], [name="fwpp_sl_main[]"]';
+			var fields = Array.from( picked.querySelectorAll( 'input' ) );
+			// The main material may be one of the materials.
+			if ( root.dataset.name !== 'fwpp_sl_main' ) {
+				fields = fields.concat( Array.from( document.querySelectorAll( from ) ) );
+			}
+			return fields.map( function ( el ) {
+				return el.value;
+			} );
 		}
 
 		function search() {
@@ -323,6 +351,14 @@
 					}
 					if ( ! rows.length ) {
 						message( fwppSwimlanes.nothing );
+						return;
+					}
+					var have = added();
+					rows = rows.filter( function ( row ) {
+						return have.indexOf( row.value ) === -1;
+					} );
+					if ( ! rows.length ) {
+						message( fwppSwimlanes.added );
 						return;
 					}
 					list.textContent = '';
@@ -370,6 +406,7 @@
 		picked.addEventListener( 'click', function ( e ) {
 			if ( e.target.tagName === 'BUTTON' ) {
 				e.target.parentNode.remove();
+				input.focus();
 			}
 		} );
 		document.addEventListener( 'click', function ( e ) {
