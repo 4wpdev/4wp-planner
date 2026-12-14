@@ -74,6 +74,33 @@ final class Swimlane_Seo {
 		return $out;
 	}
 
+	/**
+	 * Search engines a page can be sent to from here (4WP SEO Helper → Index submit).
+	 *
+	 * @return array<string, array{label: string, on: bool, sent: bool, note: string}>
+	 */
+	public static function senders( int $post_id ): array {
+		if ( ! class_exists( self::SUBMIT ) || ! current_user_can( 'manage_options' ) || 'publish' !== get_post_status( $post_id ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( ( self::SUBMIT )::all_providers() as $provider ) {
+			$on   = ( self::SUBMIT )::is_enabled( $provider );
+			$last = ( self::SUBMIT )::last_send( $post_id, $provider );
+			$note = $on ? __( 'Not sent yet', '4wp-planner' ) : __( 'Turned off in 4WP SEO → Index submit', '4wp-planner' );
+			if ( $on && $last && $last['at'] > 0 ) {
+				$note = wp_date( 'd.m.Y H:i', $last['at'] ) . ': ' . $last['message'];
+			}
+			$out[ $provider ] = array(
+				'label' => 'google' === $provider ? 'Google' : ( self::SUBMIT )::provider_label( $provider ),
+				'on'    => $on,
+				'sent'  => $on && ( self::SUBMIT )::is_sent_current( $post_id, $provider ),
+				'note'  => $note,
+			);
+		}
+		return $out;
+	}
+
 	/** Last successful send to any search engine. */
 	private static function last_sent( int $post_id, int $requested_at ): string {
 		$at = $requested_at;

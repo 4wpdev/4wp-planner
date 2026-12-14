@@ -1,4 +1,4 @@
-/* global fwppSwimlanes, jQuery */
+/* global fwppSwimlanes, jQuery, wp */
 /**
  * Swimlanes: paths of later posts, tooltips, search pickers.
  */
@@ -6,6 +6,71 @@
 	'use strict';
 
 	var board = document.querySelector( '.fwpp-sl-board' );
+
+	// List: order of swimlanes, by dragging or with the arrow keys on the handle.
+	var list = document.querySelector( '.fwpp-sl-list tbody' );
+
+	function saveOrder() {
+		var ids = Array.prototype.map.call( list.querySelectorAll( 'tr[data-id]' ), function ( row ) {
+			return Number( row.dataset.id );
+		} );
+		window.fetch( fwppSwimlanes.order, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': fwppSwimlanes.nonce },
+			body: JSON.stringify( { ids: ids } )
+		} ).then( function ( res ) {
+			if ( ! res.ok ) {
+				throw new Error( res.status );
+			}
+			list.classList.remove( 'is-unsaved' );
+			wp.a11y.speak( fwppSwimlanes.saved );
+		} ).catch( function () {
+			list.classList.add( 'is-unsaved' );
+			list.dataset.message = fwppSwimlanes.unsaved;
+			wp.a11y.speak( fwppSwimlanes.unsaved, 'assertive' );
+		} );
+	}
+
+	if ( list && list.querySelector( '.fwpp-sl-sort' ) ) {
+		jQuery( list ).sortable( {
+			axis: 'y',
+			handle: '.fwpp-sl-sort button',
+			cancel: '',
+			placeholder: 'fwpp-sl-place',
+			forcePlaceholderSize: true,
+			// A row outside the table flow loses the widths of its cells.
+			helper: function ( e, row ) {
+				row.children().each( function () {
+					jQuery( this ).width( jQuery( this ).width() );
+				} );
+				return row;
+			},
+			start: function ( e, ui ) {
+				ui.placeholder.html( '<td colspan="' + ui.item.children().length + '"></td>' ).height( ui.item.outerHeight() );
+			},
+			stop: function ( e, ui ) {
+				ui.item.children().css( 'width', '' );
+			},
+			update: saveOrder
+		} );
+		list.addEventListener( 'keydown', function ( e ) {
+			var button = e.target.closest( '.fwpp-sl-sort button' );
+			var row = button && button.closest( 'tr' );
+			if ( ! row || ( 'ArrowUp' !== e.key && 'ArrowDown' !== e.key ) ) {
+				return;
+			}
+			e.preventDefault();
+			if ( 'ArrowUp' === e.key && row.previousElementSibling ) {
+				list.insertBefore( row, row.previousElementSibling );
+			} else if ( 'ArrowDown' === e.key && row.nextElementSibling ) {
+				list.insertBefore( row.nextElementSibling, row );
+			} else {
+				return;
+			}
+			button.focus();
+			saveOrder();
+		} );
+	}
 
 	// Publications that lead to a page of this board: { path, dot, row, to }.
 	var leads = [];
@@ -214,8 +279,76 @@
 				pin( el, true );
 			}
 		} );
+		// Send a page to search engines: one from the card, all that are on from the row.
+		var send = function ( button ) {
+			var id = button.dataset.send;
+			var body = { post_id: Number( id ) };
+			if ( button.dataset.provider ) {
+				body.provider = button.dataset.provider;
+			}
+			var same = function ( fn ) {
+				document.querySelectorAll( button.dataset.provider ? '[data-send="' + id + '"][data-provider="' + button.dataset.provider + '"]' : '.fwpp-sl-tools [data-send="' + id + '"]' ).forEach( fn );
+			};
+			var done = function ( ok, lines, results ) {
+				var text = lines.join( '\n' );
+				same( function ( el ) {
+					el.disabled = false;
+					el.classList.remove( 'is-busy' );
+				} );
+				Object.keys( results ).forEach( function ( key ) {
+					document.querySelectorAll( '[data-send="' + id + '"][data-provider="' + key + '"]' ).forEach( function ( el ) {
+						el.classList.toggle( 'is-sent', results[ key ].ok );
+						el.classList.toggle( 'is-failed', ! results[ key ].ok );
+						el.title = results[ key ].message;
+					} );
+				} );
+				document.querySelectorAll( '[data-send-of="' + id + '"]' ).forEach( function ( box ) {
+					var note = box.querySelector( 'small' ) || box.appendChild( document.createElement( 'small' ) );
+					note.textContent = text;
+					note.title = text;
+					note.classList.toggle( 'is-failed', ! ok );
+				} );
+				if ( ! button.dataset.provider ) {
+					button.classList.toggle( 'is-sent', ok );
+					button.classList.toggle( 'is-failed', ! ok );
+					button.dataset.tip = text;
+					button.removeAttribute( 'title' );
+					if ( ! pinned ) {
+						open( button );
+					}
+				}
+				wp.a11y.speak( text, ok ? 'polite' : 'assertive' );
+			};
+			same( function ( el ) {
+				el.disabled = true;
+				el.classList.add( 'is-busy' );
+			} );
+			window.fetch( fwppSwimlanes.send, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': fwppSwimlanes.nonce },
+				body: JSON.stringify( body )
+			} ).then( function ( res ) {
+				return res.json();
+			} ).then( function ( data ) {
+				var results = data.results || {};
+				var keys = Object.keys( results );
+				done( keys.length > 0 && keys.every( function ( key ) {
+					return results[ key ].ok;
+				} ), keys.length ? keys.map( function ( key ) {
+					return ( results[ key ].ok ? '✓ ' : '✗ ' ) + fwppSwimlanes.engines[ key ] + ': ' + results[ key ].message;
+				} ) : [ data.message || fwppSwimlanes.failed ], results );
+			} ).catch( function () {
+				done( false, [ fwppSwimlanes.failed ], {} );
+			} );
+		};
+
 		// A click pins; the page opens from the tooltip or with Ctrl / Cmd + click.
 		document.addEventListener( 'click', function ( e ) {
+			var button = e.target.closest( '[data-send]' );
+			if ( button ) {
+				send( button );
+				return;
+			}
 			if ( tip.contains( e.target ) || e.ctrlKey || e.metaKey || e.shiftKey ) {
 				return;
 			}

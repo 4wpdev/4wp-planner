@@ -27,6 +27,9 @@ final class Swimlanes {
 	/** Post meta: the page a material leads to. 'default' or platform key => record id. */
 	public const META_PROMOTES = '_fwpp_promotes';
 
+	/** Place in the list, like menu_order of a page. Term meta: terms have no column for it. */
+	private const META_ORDER = '_fwpp_menu_order';
+
 	private const STATUSES = array( 'publish', 'future', 'draft', 'pending', 'private' );
 
 	public static function boot(): void {
@@ -43,6 +46,8 @@ final class Swimlanes {
 	/* ---------- Composition ---------- */
 
 	/**
+	 * In the order set by dragging; new ones go last, by name.
+	 *
 	 * @return WP_Term[]
 	 */
 	public static function all(): array {
@@ -53,7 +58,40 @@ final class Swimlanes {
 				'orderby'    => 'name',
 			)
 		);
-		return is_array( $terms ) ? $terms : array();
+		if ( ! is_array( $terms ) ) {
+			return array();
+		}
+		$order = array();
+		foreach ( $terms as $term ) {
+			$order[ $term->term_id ] = (int) get_term_meta( $term->term_id, self::META_ORDER, true );
+		}
+		// A stable sort: equal places keep the order by name.
+		usort(
+			$terms,
+			static function ( WP_Term $a, WP_Term $b ) use ( $order ): int {
+				return ( $order[ $a->term_id ] ? $order[ $a->term_id ] : PHP_INT_MAX ) <=> ( $order[ $b->term_id ] ? $order[ $b->term_id ] : PHP_INT_MAX );
+			}
+		);
+		return $terms;
+	}
+
+	/**
+	 * Save the order. The list may be filtered by type: the given ones are shuffled between their own places.
+	 *
+	 * @param int[] $ids Term ids in the new order.
+	 */
+	public static function reorder( array $ids ): void {
+		$all = array_map( static fn( WP_Term $term ): int => $term->term_id, self::all() );
+		$ids = array_values( array_intersect( array_unique( array_map( 'absint', $ids ) ), $all ) );
+		$new = $ids;
+		foreach ( $all as $i => $id ) {
+			if ( in_array( $id, $ids, true ) ) {
+				$all[ $i ] = array_shift( $new );
+			}
+		}
+		foreach ( $all as $i => $id ) {
+			update_term_meta( $id, self::META_ORDER, $i + 1 );
+		}
 	}
 
 	public static function get( int $id ): ?WP_Term {
@@ -303,6 +341,17 @@ final class Swimlanes {
 	}
 
 	/**
+	 * Without a page chosen by hand a video leads to its Source URL (4WP Social).
+	 *
+	 * @return array<string, int>
+	 */
+	private static function source( int $post_id ): array {
+		$url = (string) get_post_meta( $post_id, 'source_url', true );
+		$id  = '' !== $url ? url_to_postid( $url ) : 0;
+		return $id && $id !== $post_id ? array( 'default' => $id ) : array();
+	}
+
+	/**
 	 * @param array<string, int> $map 'default' or platform key => record id, 0 = not set.
 	 */
 	public static function set_promotes( int $post_id, array $map ): void {
@@ -356,8 +405,9 @@ final class Swimlanes {
 				'url'       => (string) get_permalink( $one ),
 				'edit'      => (string) get_edit_post_link( $one, 'raw' ),
 				'platforms' => self::platform_states( $one ),
-				'promotes'  => self::promotes( $one ),
+				'promotes'  => self::promotes( $one ) + self::source( $one ),
 				'seo'       => Swimlane_Seo::state( $one, $post->post_type ),
+				'senders'   => Swimlane_Seo::senders( $one ),
 				'keywords'  => Swimlane_Seo::keywords( $one ),
 			);
 		}
@@ -584,9 +634,31 @@ final class Swimlanes {
 		return $out;
 	}
 
-	/* ---------- REST: record and term picker ---------- */
+	/* ---------- REST: order, record and term picker ---------- */
 
 	public static function register_routes(): void {
+		register_rest_route(
+			'fwpp/v1',
+			'/swimlanes/order',
+			array(
+				'methods'             => 'POST',
+				'callback'            => static function ( WP_REST_Request $request ): WP_REST_Response {
+					self::reorder( (array) $request['ids'] );
+					return new WP_REST_Response( array( 'saved' => true ) );
+				},
+				'permission_callback' => static function (): bool {
+					return current_user_can( 'manage_categories' );
+				},
+				'args'                => array(
+					'ids' => array(
+						'type'     => 'array',
+						'items'    => array( 'type' => 'integer' ),
+						'required' => true,
+					),
+				),
+			)
+		);
+
 		register_rest_route(
 			'fwpp/v1',
 			'/swimlanes/search',

@@ -52,11 +52,13 @@ Project 1 ── * Plan 1 ── * Item *
 
 One screen per `fwpp_product` term. Time goes down, the site (source) is the first lane, platforms and SEO are read-only lanes next to it. A row = a material on the day it appeared on the site, or its repost on a later day. Details are in tooltips: hover shows, a click pins; cards of materials have one fixed size.
 
+- Order of the list: term meta `_fwpp_menu_order` (drag and drop or arrow keys on the handle). Without a place: last, by name. With a type filter the visible ones are shuffled between their own places.
 - Term type (`_fwpp_type`): `product` (default) / `course` / `series` / `group`.
 - A record belongs to a product by the product tag: the private `fwpp_product` term on the record itself. Also by term meta: `_fwpp_sl_main`, `_fwpp_sl_terms` (`taxonomy:slug`), modules of its courses, minus `_fwpp_sl_exclude` (hidden). Terms with the slug of the product are always added automatically, minus those turned off in `_fwpp_sl_skip_terms`.
 - The swimlane is view only. Materials are added on the "Add product" form and the product edit screen (hidden only on the latter) or by the tag in the "4WP Planner" box of a record (`Swimlane_Fields`).
-- Promoted page: post meta `_fwpp_promotes` = `default` or platform key => record id. Drawn as a solid line from a publication to the page, on hover.
+- Promoted page: post meta `_fwpp_promotes` = `default` or platform key => record id. Drawn as a solid line from a publication to the page, on hover. Not set: the video's `source_url` (4WP Social).
 - `Products::records( $term )` is the only source of "records of a term" (Swimlanes, Products, Overview).
+- Send to index: buttons of the row (all engines that are on) and of the card (one engine) call `forwp-seo/v1/index-submit` of 4WP SEO Helper; `manage_options`, published records only. The helper sends from production only.
 - Focus keyword position: a check of Positions if the site was found, otherwise Search Console for this phrase and this page (longest period), otherwise no data.
 - State is never stored: platforms from 4WP Social `Status_Index`, index and keywords from 4WP SEO Helper, enrolments from LMS4WP. All optional.
 - TODO: agents from the server logs, backlinks (Ahrefs, Google Search Console).
@@ -71,6 +73,7 @@ One screen per `fwpp_product` term. Time goes down, the site (source) is the fir
 - `/products` — GET list, POST create (`name`, `slug`, `type`, `description`, `page_url`, `wporg`, `github`; an existing slug = 409). Ability: `forwp-planner/create-product`
 - `/calendars`, `/calendars/{id}`
 - `/swimlanes/search?q=&kind=record|term`
+- `/swimlanes/order` — POST `ids` (capability `manage_categories`)
 - `/insights`
 - `/meta`
 

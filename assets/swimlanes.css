@@ -11,6 +11,14 @@
 /* List */
 .fwpp-sl .fwpp-sl-list { clear: both; }
 .fwpp-sl-list td { vertical-align: middle; padding: 12px 10px; }
+.fwpp-sl-list .fwpp-sl-sort { width: 32px; padding-right: 0; }
+.fwpp-sl-sort button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 2px; background: none; color: #8c8f94; cursor: grab; touch-action: none; }
+.fwpp-sl-sort button:hover { color: #1d2327; }
+.fwpp-sl-sort button:focus-visible { color: #1d2327; outline: 2px solid #2271b1; }
+.fwpp-sl-list .ui-sortable-helper { background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+.fwpp-sl-list .ui-sortable-helper button { cursor: grabbing; }
+.fwpp-sl-list .fwpp-sl-place td { background: #f0f6fc; box-shadow: inset 0 0 0 1px #72aee6; }
+.fwpp-sl-list .is-unsaved::after { content: attr(data-message); display: table-caption; caption-side: bottom; padding: 8px 10px; color: #b32d2e; }
 .fwpp-sl-chips { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .fwpp-sl-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--sl-muted); font-variant-numeric: tabular-nums; }
 .fwpp-sl-chip.is-full { color: #007017; }
@@ -69,6 +77,18 @@ tr:hover .fwpp-sl-tools,
 tr:focus-within .fwpp-sl-tools { display: flex; }
 @media (hover: none) { .fwpp-sl-tools { display: flex; } }
 .fwpp-sl-tools a { line-height: 1; }
+.fwpp-sl-tools button { padding: 0; border: 0; background: none; color: inherit; line-height: 1; cursor: pointer; }
+.fwpp-sl-tools button:focus-visible { outline: 2px solid #2271b1; }
+.fwpp-sl-tools .is-sent { color: #007017; }
+.fwpp-sl-tools .is-failed { color: #b32d2e; }
+.fwpp-sl-tools .is-busy { opacity: 0.4; cursor: wait; }
+.fwpp-sl-tip .fwpp-sl-send { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 46px; margin-top: 8px; align-content: flex-start; }
+.fwpp-sl-send span { width: 104px; color: #646970; }
+.fwpp-sl-send small { overflow: hidden; width: 100%; color: #007017; text-overflow: ellipsis; white-space: nowrap; }
+.fwpp-sl-send small.is-failed { color: #b32d2e; }
+.fwpp-sl-send .button.is-sent::before { content: "✓ "; color: #007017; }
+.fwpp-sl-send .button.is-failed::before { content: "✗ "; color: #b32d2e; }
+.fwpp-sl-send .button.is-busy { cursor: wait; }
 .fwpp-sl-in { flex: none; margin-left: auto; color: var(--sl-blue); font-size: 12px; font-variant-numeric: tabular-nums; cursor: default; }
 .fwpp-sl-tools + .fwpp-sl-in { margin-left: 0; }
 tr:not(:hover, :focus-within) .fwpp-sl-tools + .fwpp-sl-in { margin-left: auto; }
@@ -103,7 +123,7 @@ tr:not(:hover, :focus-within) .fwpp-sl-tools + .fwpp-sl-in { margin-left: auto; 
 
 /* Tooltip: follows the pointer, stays after a click. Cards of materials are all of one size. */
 .fwpp-sl-tip { position: fixed; z-index: 100001; box-sizing: border-box; width: 260px; padding: 12px 14px; border: 1px solid #c3c4c7; border-radius: 6px; background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); color: #1d2327; font-size: 12px; line-height: 1.5; pointer-events: none; }
-.fwpp-sl-tip.is-card { display: flex; flex-direction: column; width: 380px; height: 420px; }
+.fwpp-sl-tip.is-card { display: flex; flex-direction: column; width: 380px; height: 476px; }
 .fwpp-sl-tip[hidden] { display: none; }
 .fwpp-sl-tip.is-pinned { border-color: #2271b1; pointer-events: auto; }
 .fwpp-sl-tip p,

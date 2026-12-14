@@ -20,7 +20,7 @@ final class Swimlanes_Screen {
 			if ( 'css' === $ext ) {
 				wp_enqueue_style( 'fwpp-swimlanes', FWPP_URL . $file, array(), $ver );
 			} else {
-				wp_enqueue_script( 'fwpp-swimlanes', FWPP_URL . $file, array( 'jquery' ), $ver, true );
+				wp_enqueue_script( 'fwpp-swimlanes', FWPP_URL . $file, array( 'jquery-ui-sortable', 'wp-a11y' ), $ver, true );
 			}
 		}
 		wp_localize_script(
@@ -28,7 +28,17 @@ final class Swimlanes_Screen {
 			'fwppSwimlanes',
 			array(
 				'search'  => esc_url_raw( rest_url( 'fwpp/v1/swimlanes/search' ) ),
+				'order'   => esc_url_raw( rest_url( 'fwpp/v1/swimlanes/order' ) ),
 				'nonce'   => wp_create_nonce( 'wp_rest' ),
+				'saved'   => __( 'Order saved', '4wp-planner' ),
+				'unsaved' => __( 'The order was not saved', '4wp-planner' ),
+				'send'    => esc_url_raw( rest_url( 'forwp-seo/v1/index-submit' ) ),
+				'failed'  => __( 'Not sent: no answer from the site', '4wp-planner' ),
+				'engines' => array(
+					'google'   => 'Google',
+					'bing'     => 'Bing',
+					'indexnow' => 'IndexNow',
+				),
 				'nothing' => __( 'Nothing found', '4wp-planner' ),
 				'added'   => __( 'Already added', '4wp-planner' ),
 				'error'   => __( 'Search failed', '4wp-planner' ),
@@ -89,7 +99,9 @@ final class Swimlanes_Screen {
 		$labels = Swimlanes::platforms();
 		$icons  = Gaps::icons( array_keys( $labels ) );
 
-		echo '<table class="wp-list-table widefat striped fwpp-sl-list"><thead><tr>';
+		$can_sort = current_user_can( 'manage_categories' ) && count( $all ) > 1;
+
+		echo '<table class="wp-list-table widefat striped fwpp-sl-list"><thead><tr>' . ( $can_sort ? '<th scope="col" class="fwpp-sl-sort"><span class="screen-reader-text">' . esc_html__( 'Order', '4wp-planner' ) . '</span></th>' : '' );
 		foreach ( array( __( 'Swimlane', '4wp-planner' ), __( 'Type', '4wp-planner' ), __( 'On the site', '4wp-planner' ), __( 'Platforms: published / planned', '4wp-planner' ), __( 'Waiting for you', '4wp-planner' ), __( 'Indexed', '4wp-planner' ) ) as $head ) {
 			echo '<th scope="col">' . esc_html( $head ) . '</th>';
 		}
@@ -106,7 +118,12 @@ final class Swimlanes_Screen {
 				$records[ $m['type'] ] = array( $m['label'], $m['plural'], ( $records[ $m['type'] ][2] ?? 0 ) + 1 );
 			}
 
-			echo '<tr><td><a class="row-title" href="' . esc_url( Swimlanes::url( $term->term_id ) ) . '">' . esc_html( $term->name ) . '</a>';
+			echo '<tr data-id="' . (int) $term->term_id . '">';
+			if ( $can_sort ) {
+				/* translators: %s: swimlane name */
+				echo '<td class="fwpp-sl-sort"><button type="button" aria-label="' . esc_attr( sprintf( __( 'Move %s: drag, or use the up and down arrow keys', '4wp-planner' ), $term->name ) ) . '"><span class="dashicons dashicons-menu" aria-hidden="true"></span></button></td>';
+			}
+			echo '<td><a class="row-title" href="' . esc_url( Swimlanes::url( $term->term_id ) ) . '">' . esc_html( $term->name ) . '</a>';
 			if ( '' !== $term->description ) {
 				echo '<br><span class="description">' . esc_html( $term->description ) . '</span>';
 			}
@@ -208,7 +225,7 @@ final class Swimlanes_Screen {
 			echo '<td class="fwpp-sl-source"><div><i class="fwpp-sl-dot is-' . ( $row['origin'] ? 'site' : 'echo' ) . '"></i><span class="dashicons ' . esc_attr( $icon ) . '" aria-hidden="true"></span>';
 			echo '<a href="' . esc_url( $m['url'] ) . '" target="_blank" rel="noopener" data-card="' . (int) $m['id'] . '"><b>' . esc_html( $row['origin'] ? $m['label'] : __( 'Repost', '4wp-planner' ) ) . '</b> ' . esc_html( $m['title'] ) . '</a>';
 			if ( $row['origin'] && '' !== $m['edit'] ) {
-				echo '<span class="fwpp-sl-tools"><a href="' . esc_url( $m['url'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr__( 'View material', '4wp-planner' ) . '" title="' . esc_attr__( 'View material', '4wp-planner' ) . '"><span class="dashicons dashicons-visibility"></span></a><a href="' . esc_url( $m['edit'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr__( 'Edit material', '4wp-planner' ) . '" title="' . esc_attr__( 'Edit material', '4wp-planner' ) . '"><span class="dashicons dashicons-edit"></span></a></span>';
+				echo '<span class="fwpp-sl-tools"><a href="' . esc_url( $m['url'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr__( 'View material', '4wp-planner' ) . '" title="' . esc_attr__( 'View material', '4wp-planner' ) . '"><span class="dashicons dashicons-visibility"></span></a><a href="' . esc_url( $m['edit'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr__( 'Edit material', '4wp-planner' ) . '" title="' . esc_attr__( 'Edit material', '4wp-planner' ) . '"><span class="dashicons dashicons-edit"></span></a>' . self::send_button( $m ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in send_button().
 			}
 			if ( $row['origin'] && isset( $leads[ $m['id'] ] ) ) {
 				/* translators: %d: number of publications */
@@ -478,7 +495,15 @@ final class Swimlanes_Screen {
 			$value = '' !== $row[1] ? $row[1] : $none;
 			echo '<dt>' . esc_html( $row[0] ) . '</dt><dd title="' . esc_attr( $value ) . '">' . esc_html( $value ) . '</dd>';
 		}
-		echo '</dl><p class="fwpp-sl-card-head">' . esc_html__( 'Focus keywords', '4wp-planner' ) . '<span>' . esc_html__( 'position', '4wp-planner' ) . '</span></p><ul tabindex="0">';
+		echo '</dl>';
+		if ( $m['senders'] ) {
+			echo '<p class="fwpp-sl-send" data-send-of="' . (int) $m['id'] . '"><span>' . esc_html__( 'Send to index', '4wp-planner' ) . '</span>';
+			foreach ( $m['senders'] as $provider => $one ) {
+				echo '<button type="button" class="button button-small' . ( $one['sent'] ? ' is-sent' : '' ) . '" data-send="' . (int) $m['id'] . '" data-provider="' . esc_attr( $provider ) . '" title="' . esc_attr( $one['note'] ) . '"' . disabled( $one['on'], false, false ) . '>' . esc_html( $one['label'] ) . '</button>';
+			}
+			echo '</p>';
+		}
+		echo '<p class="fwpp-sl-card-head">' . esc_html__( 'Focus keywords', '4wp-planner' ) . '<span>' . esc_html__( 'position', '4wp-planner' ) . '</span></p><ul tabindex="0">';
 		foreach ( $m['keywords'] as $word ) {
 			$source = trim( $word['source'] . ' ' . self::date( $word['date'] ) );
 			echo '<li><span>' . esc_html( $word['phrase'] ) . ( '' !== $source ? '<small>' . esc_html( $source ) . '</small>' : '' ) . '</span><em>' . self::place( $word ) . '</em></li>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in place().
@@ -491,6 +516,21 @@ final class Swimlanes_Screen {
 			echo '<a href="' . esc_url( $m['edit'] ) . '">' . esc_html__( 'Edit', '4wp-planner' ) . '</a>';
 		}
 		echo '</p></div>';
+	}
+
+	/**
+	 * Row button: send the page to every search engine that is on.
+	 *
+	 * @param array<string, mixed> $m Material.
+	 */
+	private static function send_button( array $m ): string {
+		$on = array_column( array_filter( $m['senders'], static fn( array $one ): bool => $one['on'] ), 'label' );
+		if ( ! $on ) {
+			return '';
+		}
+		/* translators: %s: search engines */
+		$label = sprintf( __( 'Send to index: %s', '4wp-planner' ), implode( ', ', $on ) );
+		return '<button type="button" data-send="' . (int) $m['id'] . '" aria-label="' . esc_attr( $label ) . '" title="' . esc_attr( $label ) . '"><span class="dashicons dashicons-cloud-upload" aria-hidden="true"></span></button>';
 	}
 
 	/**
