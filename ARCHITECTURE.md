@@ -9,7 +9,6 @@ Internal planning instrument. **Planning only — no automated actions.**
 ├── Projects      Workspaces (4wp.dev, client, …)
 ├── Plans         Time-bound planning periods (weekly / monthly / quarterly)
 ├── Items         Atomic work units (article, release, social post, …)
-├── Calendars     External calendar integrations (Google, ICS export)
 └── Insights      Internal gap analysis and reminders
 ```
 
@@ -19,14 +18,11 @@ Internal planning instrument. **Planning only — no automated actions.**
 
 ```
 Project 1 ── * Plan 1 ── * Item *
-     │              │
-     └──── * Calendar connection (Google / ICS per project)
 ```
 
 - **Project** — long-lived workspace.
 - **Plan** — scoped planning window inside a project (`start_date` → `end_date`, period type).
 - **Item** — belongs to a **Project** (required) and optionally a **Plan**.
-- **Calendar** — integration config; exports Items with `due_date` to Google / ICS.
 - **Insight** — computed rule output (not stored); reads Items + Plans.
 
 ## Layers
@@ -36,7 +32,6 @@ Project 1 ── * Plan 1 ── * Item *
 | Projects | CRUD workspaces | ✓ |
 | Plans | Weekly / monthly / quarterly plans | ✓ |
 | Items | Typed tasks with status, due date, platforms | ✓ |
-| Calendars | Google OAuth sync + ICS export | ✓ sync on save |
 | Insights | Overdue, gaps, overload rules | ✓ |
 
 ## Views (UI, not domain)
@@ -71,9 +66,9 @@ One screen per `fwpp_product` term. Time goes down, the site (source) is the fir
 - `/plans/{id}/report` — 3T5F: T1–T3, F1–F2 (F3–F5 = null until metric providers)
 - `/items`, `/items/{id}` — filters: `project_id`, `plan_id`
 - `/products` — GET list, POST create (`name`, `slug`, `type`, `description`, `page_url`, `wporg`, `github`; an existing slug = 409). Ability: `forwp-planner/create-product`
-- `/calendars`, `/calendars/{id}`
+- `/order` — POST `type` (project | plan), `ids`: sets `menu_order`; lists sort by it
 - `/swimlanes/search?q=&kind=record|term`
-- `/swimlanes/order` — POST `ids` (capability `manage_categories`)
+- `/swimlanes/order` — POST `ids` (capability `manage_categories`); the same order on the Products screen
 - `/insights`
 - `/meta`
 
@@ -84,8 +79,8 @@ includes/
   class-post-types.php      CPT: project, plan, item
   class-plan-meta.php       Plan fields + formatting
   class-item-meta.php       Item fields + formatting
-  class-calendars.php       Calendar integrations (Google, ICS)
   class-insights.php        Insight rules
+  class-social-metrics.php  Goal metrics "Views · <platform>" from 4WP Social daily rows (read-only)
   class-swimlanes.php       Swimlane composition, state, forms
   class-swimlane-seo.php    SEO lanes (read-only)
   class-swimlanes-screen.php Swimlane list, board, form
@@ -100,7 +95,6 @@ See `docs/STRATEGY.md`, `docs/THREEFIVE.md`. Metric registry: `Plan_Meta::metric
 
 ## Roadmap (post-MVP)
 
-- Google Calendar OAuth (two-way)
 - Parent / child Items (article → LinkedIn post)
 - Plugin registry linked to GitHub / WP.org
 - Plan templates and recurring plans

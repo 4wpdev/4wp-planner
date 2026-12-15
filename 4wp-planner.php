@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       4WP Planner
- * Description:       Internal planner for content, plugins, releases, and calendar-driven planning.
- * Version:           0.10.8
+ * Description:       Internal planner for content, plugins, and releases.
+ * Version:           0.11.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            4wpdev
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FWPP_VERSION', '0.10.8' );
+define( 'FWPP_VERSION', '0.11.0' );
 define( 'FWPP_FILE', __FILE__ );
 define( 'FWPP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'FWPP_URL', plugin_dir_url( __FILE__ ) );

@@ -1,0 +1,13 @@
+/* Order by dragging: Products, Projects, Plans. */
+.fwpp-sortable .fwpp-sort,
+.wp-list-table .column-fwpp_sort { width: 32px; padding-right: 0; vertical-align: middle; }
+.fwpp-sort button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 2px; background: none; color: #8c8f94; cursor: grab; touch-action: none; }
+.fwpp-sort button:hover { color: #1d2327; }
+.fwpp-sort button:focus-visible { color: #1d2327; outline: 2px solid #2271b1; }
+.fwpp-sortable .ui-sortable-helper,
+#the-list .ui-sortable-helper { display: table; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+.fwpp-sortable tr.ui-sortable-helper,
+#the-list tr.ui-sortable-helper { display: table-row; }
+.ui-sortable-helper .fwpp-sort button { cursor: grabbing; }
+.fwpp-sort-place td { background: #f0f6fc; box-shadow: inset 0 0 0 1px #72aee6; }
+.is-unsaved[data-message]::after { content: attr(data-message); display: block; padding: 8px 10px; color: #b32d2e; }

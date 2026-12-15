@@ -13,45 +13,15 @@ final class Rest_API {
 
 	public static function boot(): void {
 		add_action( 'rest_api_init', array( self::class, 'register_routes' ) );
-		add_action( 'init', array( self::class, 'register_ics_endpoints' ) );
-	}
-
-	public static function register_ics_endpoints(): void {
-		add_rewrite_rule( '^fwpp-calendar\.ics/?$', 'index.php?fwpp_ics=1&fwpp_project=0', 'top' );
-		add_rewrite_rule( '^fwpp-calendar-([0-9]+)\.ics/?$', 'index.php?fwpp_ics=1&fwpp_project=$matches[1]', 'top' );
-		add_filter(
-			'query_vars',
-			static function ( array $vars ): array {
-				$vars[] = 'fwpp_ics';
-				$vars[] = 'fwpp_project';
-				return $vars;
-			}
-		);
-		add_action(
-			'template_redirect',
-			static function (): void {
-				if ( ! get_query_var( 'fwpp_ics' ) ) {
-					return;
-				}
-				if ( ! is_user_logged_in() || ! current_user_can( 'edit_posts' ) ) {
-					status_header( 403 );
-					exit;
-				}
-				$project_id = (int) get_query_var( 'fwpp_project' );
-				header( 'Content-Type: text/calendar; charset=utf-8' );
-				header( 'Content-Disposition: attachment; filename="4wp-planner' . ( $project_id ? '-' . $project_id : '' ) . '.ics"' );
-				echo Calendars::ics_feed( $project_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-				exit;
-			}
-		);
 	}
 
 	public static function register_routes(): void {
 		self::register_project_routes();
 		self::register_plan_routes();
 		self::register_item_routes();
-		self::register_calendar_routes();
-		self::register_google_routes();
+		self::register_order_route();
+		self::register_days_route();
+		self::register_refresh_route();
 
 		register_rest_route(
 			'fwpp/v1',
@@ -81,7 +51,6 @@ final class Rest_API {
 							'goal_metrics'   => Plan_Meta::goal_metrics(),
 							'project_types'  => Entities::TYPES,
 							'entity_sources' => Entities::sources(),
-							'calendar_providers' => Calendars::PROVIDERS,
 						),
 						200
 					);
@@ -326,117 +295,127 @@ final class Rest_API {
 		);
 	}
 
-	private static function register_calendar_routes(): void {
+	/** Order of projects and plans, set by dragging rows in their lists. */
+	private static function register_order_route(): void {
 		register_rest_route(
 			'fwpp/v1',
-			'/calendars',
+			'/order',
 			array(
-				array(
-					'methods'             => 'GET',
-					'callback'            => static function (): \WP_REST_Response {
-						return new \WP_REST_Response( Calendars::format_for_api(), 200 );
-					},
-					'permission_callback' => array( self::class, 'can_manage' ),
-				),
-				array(
-					'methods'             => 'POST',
-					'callback'            => array( self::class, 'save_calendar' ),
-					'permission_callback' => array( self::class, 'can_manage' ),
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'save_order' ),
+				'permission_callback' => array( self::class, 'can_manage' ),
+				'args'                => array(
+					'type' => array(
+						'type'     => 'string',
+						'enum'     => array( 'project', 'plan' ),
+						'required' => true,
+					),
+					'ids'  => array(
+						'type'     => 'array',
+						'items'    => array( 'type' => 'integer' ),
+						'required' => true,
+					),
 				),
 			)
 		);
+	}
 
+	/** Refresh statistics from the connected sources: POST /stats/refresh. */
+	private static function register_refresh_route(): void {
 		register_rest_route(
 			'fwpp/v1',
-			'/calendars/(?P<id>[a-zA-Z0-9_]+)',
+			'/stats/refresh',
 			array(
-				'methods'             => 'DELETE',
-				'callback'            => array( self::class, 'delete_calendar' ),
+				'methods'             => 'POST',
+				'callback'            => array( self::class, 'refresh_stats' ),
 				'permission_callback' => array( self::class, 'can_manage' ),
 			)
 		);
 	}
 
-	private static function register_google_routes(): void {
-		register_rest_route(
-			'fwpp/v1',
-			'/google/settings',
-			array(
-				array(
-					'methods'             => 'GET',
-					'callback'            => static function (): \WP_REST_Response {
-						return new \WP_REST_Response( Google_Sync::get_settings(), 200 );
-					},
-					'permission_callback' => array( self::class, 'can_manage' ),
-				),
-				array(
-					'methods'             => 'POST',
-					'callback'            => static function ( \WP_REST_Request $request ): \WP_REST_Response {
-						Google_Sync::save_settings(
-							sanitize_text_field( (string) $request->get_param( 'client_id' ) ),
-							(string) $request->get_param( 'client_secret' )
-						);
-						return new \WP_REST_Response( Google_Sync::get_settings(), 200 );
-					},
-					'permission_callback' => array( self::class, 'can_manage' ),
-				),
-			)
-		);
+	public static function refresh_stats(): \WP_REST_Response {
+		$results = array();
+		if ( class_exists( '\\Forwp\\SeoHelper\\Ga\\Sync' ) ) {
+			$error             = \Forwp\SeoHelper\Ga\Sync::run();
+			$results['google'] = '' === $error ? 'ok' : $error;
+		}
+		if ( class_exists( '\\ForWP\\Social\\Modules\\Analytics\\Analytics' ) ) {
+			\ForWP\Social\Modules\Analytics\Analytics::run_daily();
+			$last              = get_option( \ForWP\Social\Modules\Analytics\Analytics::LAST_DAILY, array() );
+			$results['social'] = is_array( $last ) && isset( $last['results'] ) ? $last['results'] : array();
+		}
+		/**
+		 * Fires when the planner asks connected sources for fresh statistics.
+		 */
+		do_action( 'forwp_planner_refresh_stats' );
+		return rest_ensure_response( array( 'results' => $results ) );
+	}
 
+	/** Day-by-day values of a plan's metric: GET /plans/{id}/days. */
+	private static function register_days_route(): void {
 		register_rest_route(
 			'fwpp/v1',
-			'/google/auth-url',
+			'/plans/(?P<id>\d+)/days',
 			array(
 				'methods'             => 'GET',
-				'callback'            => static function (): \WP_REST_Response {
-					if ( ! Google_Sync::is_configured() ) {
-						return new \WP_REST_Response( array( 'message' => 'Enter Client ID and Secret first.' ), 400 );
-					}
-					return new \WP_REST_Response( array( 'url' => Google_Sync::get_auth_url() ), 200 );
-				},
+				'callback'            => array( self::class, 'plan_days' ),
 				'permission_callback' => array( self::class, 'can_manage' ),
 			)
 		);
+	}
 
-		register_rest_route(
-			'fwpp/v1',
-			'/google/disconnect',
-			array(
-				'methods'             => 'POST',
-				'callback'            => static function (): \WP_REST_Response {
-					Google_Sync::disconnect();
-					return new \WP_REST_Response( array( 'disconnected' => true ), 200 );
-				},
-				'permission_callback' => array( self::class, 'can_manage' ),
-			)
-		);
+	public static function plan_days( \WP_REST_Request $request ) {
+		$id   = (int) $request['id'];
+		$post = get_post( $id );
+		if ( ! $post || 'fwpp_plan' !== $post->post_type ) {
+			return new \WP_Error( 'fwpp_not_found', 'Plan not found.', array( 'status' => 404 ) );
+		}
+		$meta  = Plan_Meta::get( $id );
+		$today = wp_date( 'Y-m-d' );
+		$days  = array();
+		if ( '' !== $meta['metric'] && '' !== $meta['start_date'] && '' !== $meta['end_date'] ) {
+			$t   = strtotime( $meta['start_date'] );
+			$end = strtotime( $meta['end_date'] );
+			for ( $i = 0; $i < 31 && $t <= $end; $i++, $t += DAY_IN_SECONDS ) {
+				$date  = gmdate( 'Y-m-d', $t );
+				$value = $date > $today ? null : apply_filters( 'forwp_planner_metric_value', null, $meta['metric'], $date, $date );
+				$days[] = array(
+					'date'  => $date,
+					'value' => null === $value ? null : (int) $value,
+				);
+			}
+		}
+		return rest_ensure_response( array( 'days' => $days ) );
+	}
 
-		register_rest_route(
-			'fwpp/v1',
-			'/google/calendar-list',
-			array(
-				'methods'             => 'GET',
-				'callback'            => static function (): \WP_REST_Response {
-					if ( ! Google_Sync::is_connected() ) {
-						return new \WP_REST_Response( array( 'message' => 'Not connected.' ), 400 );
-					}
-					return new \WP_REST_Response( Google_Sync::list_calendars(), 200 );
-				},
-				'permission_callback' => array( self::class, 'can_manage' ),
-			)
-		);
+	public static function save_order( \WP_REST_Request $request ): \WP_REST_Response {
+		global $wpdb;
+		$post_type = 'plan' === $request['type'] ? Post_Types::PLAN : Post_Types::PROJECT;
+		$place     = 0;
+		foreach ( array_unique( array_map( 'absint', (array) $request['ids'] ) ) as $id ) {
+			if ( get_post_type( $id ) !== $post_type ) {
+				continue;
+			}
+			// Only the place changes: wp_update_post would also touch modified dates and fire save hooks.
+			$wpdb->update( $wpdb->posts, array( 'menu_order' => ++$place ), array( 'ID' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			clean_post_cache( $id );
+		}
+		return new \WP_REST_Response( array( 'saved' => $place ), 200 );
+	}
 
-		register_rest_route(
-			'fwpp/v1',
-			'/google/sync-all',
+	/** Place for a new project or plan: after the ones already ordered. */
+	private static function next_order( string $post_type ): int {
+		$last = get_posts(
 			array(
-				'methods'             => 'POST',
-				'callback'            => static function (): \WP_REST_Response {
-					return new \WP_REST_Response( Google_Sync::sync_all(), 200 );
-				},
-				'permission_callback' => array( self::class, 'can_manage' ),
+				'post_type'      => $post_type,
+				'post_status'    => 'publish',
+				'posts_per_page' => 1,
+				'orderby'        => 'menu_order',
+				'order'          => 'DESC',
+				'fields'         => 'all',
 			)
 		);
+		return $last ? (int) $last[0]->menu_order + 1 : 0;
 	}
 
 	public static function can_manage(): bool {
@@ -449,8 +428,10 @@ final class Rest_API {
 				'post_type'      => Post_Types::PROJECT,
 				'post_status'    => 'publish',
 				'posts_per_page' => 100,
-				'orderby'        => 'title',
-				'order'          => 'ASC',
+				'orderby'        => array(
+					'menu_order' => 'ASC',
+					'title'      => 'ASC',
+				),
 			)
 		);
 
@@ -469,6 +450,7 @@ final class Rest_API {
 				'post_status'  => 'publish',
 				'post_title'   => $title,
 				'post_content' => wp_kses_post( (string) $request->get_param( 'notes' ) ),
+				'menu_order'   => self::next_order( Post_Types::PROJECT ),
 			),
 			true
 		);
@@ -525,9 +507,11 @@ final class Rest_API {
 			'post_type'      => Post_Types::PLAN,
 			'post_status'    => 'publish',
 			'posts_per_page' => 100,
-			'orderby'        => 'meta_value',
+			'orderby'        => array(
+				'menu_order' => 'ASC',
+				'meta_value' => 'DESC',
+			),
 			'meta_key'       => '_fwpp_start_date',
-			'order'          => 'DESC',
 		);
 
 		$project_id = (int) $request->get_param( 'project_id' );
@@ -565,6 +549,7 @@ final class Rest_API {
 				'post_status'  => 'publish',
 				'post_title'   => $title,
 				'post_content' => wp_kses_post( (string) $request->get_param( 'notes' ) ),
+				'menu_order'   => self::next_order( Post_Types::PLAN ),
 			),
 			true
 		);
@@ -712,8 +697,6 @@ final class Rest_API {
 			)
 		);
 
-		Item_Sync::after_save( (int) $id );
-
 		return new \WP_REST_Response( Item_Meta::format_item( get_post( $id ) ), 201 );
 	}
 
@@ -752,43 +735,12 @@ final class Rest_API {
 			)
 		);
 
-		Item_Sync::after_save( $id );
-
 		return new \WP_REST_Response( Item_Meta::format_item( get_post( $id ) ), 200 );
 	}
 
 	public static function delete_item( \WP_REST_Request $request ): \WP_REST_Response {
 		$id = (int) $request['id'];
-		Google_Sync::unsync_item( $id );
 		wp_delete_post( $id, true );
-		return new \WP_REST_Response( array( 'deleted' => true ), 200 );
-	}
-
-	public static function save_calendar( \WP_REST_Request $request ): \WP_REST_Response {
-		$calendar = Calendars::save(
-			array(
-				'id'                 => $request->get_param( 'id' ),
-				'label'              => $request->get_param( 'label' ),
-				'provider'           => $request->get_param( 'provider' ),
-				'project_id'         => $request->get_param( 'project_id' ),
-				'ics_enabled'        => $request->get_param( 'ics_enabled' ),
-				'sync_enabled'       => $request->get_param( 'sync_enabled' ),
-				'google_calendar_id' => $request->get_param( 'google_calendar_id' ) ?: 'primary',
-			)
-		);
-
-		$formatted = Calendars::format_for_api();
-		foreach ( $formatted as $row ) {
-			if ( $row['id'] === $calendar['id'] ) {
-				return new \WP_REST_Response( $row, 201 );
-			}
-		}
-
-		return new \WP_REST_Response( $calendar, 201 );
-	}
-
-	public static function delete_calendar( \WP_REST_Request $request ): \WP_REST_Response {
-		Calendars::delete( sanitize_key( (string) $request['id'] ) );
 		return new \WP_REST_Response( array( 'deleted' => true ), 200 );
 	}
 
@@ -836,7 +788,6 @@ final class Rest_API {
 			'notes'      => $post->post_content,
 			'item_count' => $item_count,
 			'plan_count' => $plan_count,
-			'ics_url'    => Calendars::ics_url( (int) $post->ID ),
 			'project_type'  => (string) get_post_meta( $post->ID, '_fwpp_project_type', true ) ?: 'goal',
 			'entity_source' => (string) get_post_meta( $post->ID, '_fwpp_entity_source', true ) ?: 'products',
 		);

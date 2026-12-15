@@ -1,6 +1,6 @@
 # 4WP Planner
 
-Internal planning instrument for content, plugins, releases, and calendar-driven workflows.
+Internal planning instrument for content, plugins, and releases.
 
 **Planning only — no automated actions.**
 
@@ -13,7 +13,6 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the domain model.
 ├── Projects      Workspaces (4wp.dev, clients)
 ├── Plans         Weekly / monthly / quarterly windows
 ├── Items         Articles, releases, social posts, tasks
-├── Calendars     Google + ICS integrations (not a UI module)
 └── Insights      Internal gap analysis
 ```
 
@@ -22,22 +21,21 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the domain model.
 ## Install
 
 1. Activate **4WP Planner** in WP Admin → Plugins
-2. Menu: **4WP Planner** → Overview / Projects / Plans / Items / Insights / Calendars
+2. Menu: **4WP Planner** → Overview / Swimlanes / Gaps / Publish Plan / Kanban / Settings
 
-Demo data seeds on first activation (project, weekly plan, 3 items, 1 calendar connection).
+Demo data seeds on first activation (project, weekly plan, 3 items).
 
-## Calendars (MVP)
+## Order
 
-- **Calendars** screen — register connections per project
-- **ICS feed** — import into Google Calendar (From URL)
-- **Per item** — “Add to Google Calendar” when due date is set
-- OAuth two-way sync — planned
+Products, Projects and Plans are ordered by dragging rows (or arrow keys on the handle).
 
 ## REST API
 
-`fwpp/v1` — `/projects`, `/plans`, `/items`, `/calendars`, `/insights`, `/meta`
+`fwpp/v1` — `/projects`, `/plans`, `/items`, `/order`, `/insights`, `/meta`
 
 ## Version
+
+0.11.0 — Drag order for Products, Projects, Plans. Calendars removed (Google sync, ICS feeds, Calendars screen); stored settings dropped once. Overview month: day counter, first chips per group, "Show more". Goal metrics "Views · <platform>" (YouTube, TikTok, Facebook) from 4WP Social daily analytics, one per platform.
 
 0.10.2 — Project form: entities sources hide again when the project type is Goal.
 

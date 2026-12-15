@@ -36,7 +36,6 @@ final class Admin {
 			'fwpp-gaps'         => array( __( 'Content Gaps', '4wp-planner' ), 'render_gaps' ),
 			'fwpp-publish-plan' => array( __( 'Content Publish Plan', '4wp-planner' ), 'render_publish_plan' ),
 			'fwpp-items'        => array( __( 'Planner Kanban', '4wp-planner' ), 'render_items' ),
-			'fwpp-calendars'    => array( __( 'Planner Calendars', '4wp-planner' ), 'render_calendars' ),
 			'fwpp-projects'     => array( __( 'Planner Settings', '4wp-planner' ), 'render_projects' ),
 			'fwpp-plans'        => array( __( 'Plans', '4wp-planner' ), 'render_plans' ),
 			'fwpp-playbook'     => array( __( 'Playbook', '4wp-planner' ), 'render_playbook' ),
@@ -113,7 +112,7 @@ final class Admin {
 			return;
 		}
 
-		wp_enqueue_style( 'fwpp-admin', FWPP_URL . 'assets/admin.css', array(), FWPP_VERSION );
+		wp_enqueue_style( 'fwpp-admin', FWPP_URL . 'assets/admin.css', array(), FWPP_VERSION . '.' . filemtime( FWPP_PATH . 'assets/admin.css' ) );
 
 		if ( false !== strpos( $hook, '_page_fwpp-swimlanes' ) ) {
 			Swimlanes_Screen::enqueue();
@@ -137,7 +136,13 @@ final class Admin {
 			$deps[] = 'fullcalendar';
 		}
 
-		wp_enqueue_script( 'fwpp-admin', FWPP_URL . 'assets/admin.js', $deps, FWPP_VERSION, true );
+		if ( false !== strpos( $hook, '_page_fwpp-plans' ) || false !== strpos( $hook, '_page_fwpp-projects' ) ) {
+			$deps[] = 'jquery-ui-sortable';
+			$deps[] = 'wp-a11y';
+			wp_enqueue_style( 'fwpp-sort', FWPP_URL . 'assets/sort.css', array(), FWPP_VERSION . '.' . filemtime( FWPP_PATH . 'assets/sort.css' ) );
+		}
+
+		wp_enqueue_script( 'fwpp-admin', FWPP_URL . 'assets/admin.js', $deps, FWPP_VERSION . '.' . filemtime( FWPP_PATH . 'assets/admin.js' ), true );
 
 		if ( false !== strpos( $hook, '_page_fwpp-playbook' ) ) {
 			wp_enqueue_script( 'fwpp-playbook', FWPP_URL . 'assets/playbook.js', array(), FWPP_VERSION, true );
@@ -161,11 +166,11 @@ final class Admin {
 					'deleted'        => __( 'Deleted.', '4wp-planner' ),
 					'error'          => __( 'Something went wrong.', '4wp-planner' ),
 					'confirmDel'     => __( 'Delete?', '4wp-planner' ),
+					'orderSaved'     => __( 'Order saved', '4wp-planner' ),
+					'orderUnsaved'   => __( 'The order was not saved', '4wp-planner' ),
 					'newItem'        => __( 'New item', '4wp-planner' ),
 					'newProject'     => __( 'New project', '4wp-planner' ),
 					'newPlan'        => __( 'New plan', '4wp-planner' ),
-					'newCalendar'    => __( 'Connect calendar', '4wp-planner' ),
-					'addGoogle'      => __( 'Add to Google Calendar', '4wp-planner' ),
 					'viewList'       => __( 'List', '4wp-planner' ),
 					'viewWeek'       => __( 'Week', '4wp-planner' ),
 					'viewMonth'      => __( 'Month', '4wp-planner' ),
@@ -176,8 +181,7 @@ final class Admin {
 
 	public static function render_dashboard(): void {
 		self::wrap_start( __( 'Planner Overview', '4wp-planner' ) );
-		echo '<p class="description">' . esc_html__( 'Internal planner — Gaps, Publish Plan, Kanban, Calendars, Settings.', '4wp-planner' ) . '</p>';
-		echo '<div id="fwpp-dashboard" class="fwpp-panel">' . self::skeleton( 'stats' ) . '</div>';
+		echo '<p class="description">' . esc_html__( 'Internal planner — Gaps, Publish Plan, Kanban, Settings.', '4wp-planner' ) . '</p>';
 		echo '<div class="fwpp-panel"><div id="fwpp-current-goal">' . self::skeleton( 'rows', 3 ) . '</div></div>';
 		self::wrap_end();
 	}
@@ -233,13 +237,6 @@ final class Admin {
 	public static function render_playbook(): void {
 		self::wrap_start( __( 'Playbook', '4wp-planner' ) );
 		Playbook::render();
-		self::wrap_end();
-	}
-
-	public static function render_calendars(): void {
-		self::wrap_start( __( 'Planner Calendars', '4wp-planner' ) );
-		echo '<p class="description">' . esc_html__( 'External calendar integrations. Google OAuth sync comes later; ICS export and add-to-calendar links work now.', '4wp-planner' ) . '</p>';
-		echo '<div id="fwpp-calendars" class="fwpp-panel">' . self::skeleton( 'rows', 3 ) . '</div>';
 		self::wrap_end();
 	}
 

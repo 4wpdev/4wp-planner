@@ -65,6 +65,8 @@ final class Products {
 		add_action( 'edited_' . self::TAXONOMY, array( self::class, 'save' ) );
 		add_filter( 'manage_edit-' . self::TAXONOMY . '_columns', array( self::class, 'columns' ) );
 		add_filter( 'manage_' . self::TAXONOMY . '_custom_column', array( self::class, 'column' ), 10, 3 );
+		add_filter( 'get_terms_args', array( self::class, 'list_order' ), 10, 2 );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue_order' ) );
 		add_filter( 'parent_file', array( self::class, 'parent_file' ) );
 		add_filter( 'submenu_file', array( self::class, 'submenu_file' ) );
 	}
@@ -283,6 +285,8 @@ final class Products {
 
 	public static function columns( array $columns ): array {
 		unset( $columns['posts'], $columns['description'] );
+		$cb      = isset( $columns['cb'] ) ? array( 'cb' => $columns['cb'] ) : array();
+		$columns = $cb + array( 'fwpp_sort' => '<span class="screen-reader-text">' . esc_html__( 'Order', '4wp-planner' ) . '</span>' ) + $columns;
 		$columns['fwpp_type']      = __( 'Type', '4wp-planner' );
 		$columns['fwpp_links']     = __( 'Links', '4wp-planner' );
 		$columns['fwpp_materials'] = __( 'Linked records', '4wp-planner' );
@@ -298,6 +302,13 @@ final class Products {
 		$term = get_term( (int) $term_id, self::TAXONOMY );
 		if ( ! $term instanceof \WP_Term ) {
 			return (string) $content;
+		}
+		if ( 'fwpp_sort' === $column ) {
+			if ( ! self::can_sort() ) {
+				return '';
+			}
+			/* translators: %s: product name */
+			return '<span class="fwpp-sort"><button type="button" aria-label="' . esc_attr( sprintf( __( 'Move %s: drag, or use the up and down arrow keys', '4wp-planner' ), $term->name ) ) . '"><span class="dashicons dashicons-menu" aria-hidden="true"></span></button></span>';
 		}
 		if ( 'fwpp_type' === $column ) {
 			return esc_html( self::types()[ self::type( $term->term_id ) ] );
@@ -320,6 +331,72 @@ final class Products {
 			return '<a href="' . esc_url( Swimlanes::url( $term->term_id ) ) . '">' . count( self::records( $term ) ) . '</a>';
 		}
 		return (string) $content;
+	}
+
+	/* ---------- Order (same as the Swimlanes list) ---------- */
+
+	/** The Products screen shows the dragged order, unless sorted by a column or searched. */
+	private static function is_order_screen(): bool {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		return $screen && 'edit-tags' === $screen->base && self::TAXONOMY === $screen->taxonomy;
+	}
+
+	private static function can_sort(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return current_user_can( 'manage_categories' ) && empty( $_GET['orderby'] ) && empty( $_GET['s'] );
+	}
+
+	/**
+	 * Term ids in the dragged order.
+	 *
+	 * @return int[]
+	 */
+	public static function ordered_ids(): array {
+		return array_map( static fn( \WP_Term $term ): int => $term->term_id, Swimlanes::all() );
+	}
+
+	/**
+	 * @param array    $args       get_terms() arguments.
+	 * @param string[] $taxonomies Taxonomies.
+	 */
+	public static function list_order( $args, $taxonomies ) {
+		static $busy = false;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( $busy || array( self::TAXONOMY ) !== array_values( (array) $taxonomies ) || ! empty( $args['include'] ) || ! empty( $_GET['orderby'] ) || ! is_admin() || ! self::is_order_screen() ) {
+			return $args;
+		}
+		$busy = true;
+		$ids  = self::ordered_ids();
+		$busy = false;
+		if ( $ids ) {
+			$args['include'] = $ids;
+			$args['orderby'] = 'include';
+		}
+		return $args;
+	}
+
+	public static function enqueue_order( string $hook ): void {
+		if ( 'edit-tags.php' !== $hook || ! self::is_order_screen() || ! self::can_sort() ) {
+			return;
+		}
+		foreach ( array( 'css' => 'assets/sort.css', 'js' => 'assets/products-order.js' ) as $ext => $file ) {
+			$ver = FWPP_VERSION . '.' . filemtime( FWPP_PATH . $file );
+			if ( 'css' === $ext ) {
+				wp_enqueue_style( 'fwpp-sort', FWPP_URL . $file, array(), $ver );
+			} else {
+				wp_enqueue_script( 'fwpp-products-order', FWPP_URL . $file, array( 'jquery-ui-sortable', 'wp-a11y' ), $ver, true );
+			}
+		}
+		wp_localize_script(
+			'fwpp-products-order',
+			'fwppProductsOrder',
+			array(
+				'url'     => esc_url_raw( rest_url( 'fwpp/v1/swimlanes/order' ) ),
+				'nonce'   => wp_create_nonce( 'wp_rest' ),
+				'saved'   => __( 'Order saved', '4wp-planner' ),
+				'unsaved' => __( 'The order was not saved', '4wp-planner' ),
+			)
+		);
 	}
 
 	/* ---------- Matching ---------- */
@@ -408,6 +485,13 @@ final class Products {
 		if ( ! is_array( $terms ) ) {
 			return array();
 		}
+		$place = array_flip( self::ordered_ids() );
+		usort(
+			$terms,
+			static function ( \WP_Term $a, \WP_Term $b ) use ( $place ): int {
+				return ( $place[ $a->term_id ] ?? PHP_INT_MAX ) <=> ( $place[ $b->term_id ] ?? PHP_INT_MAX );
+			}
+		);
 		$out = array();
 		foreach ( $terms as $term ) {
 			$m     = self::meta( $term->term_id );

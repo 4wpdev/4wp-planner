@@ -184,8 +184,6 @@ final class Item_Meta {
 			'due_date'    => $meta['due_date'],
 			'platforms'   => $meta['platforms'],
 			'links'       => $meta['links'],
-			'google_url'    => Calendars::google_add_url( $post->post_title, $meta['due_date'], $post->post_content ),
-			'google_synced' => '' !== (string) get_post_meta( $post->ID, '_fwpp_google_event_id', true ),
 			'edit_url'      => get_edit_post_link( $post->ID, 'raw' ),
 			'source_type'     => $meta['source_type'],
 			'source_taxonomy' => $meta['source_taxonomy'],

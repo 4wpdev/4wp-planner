@@ -616,3 +616,106 @@
 
 .fwpp-ent-toolbar__nav,
 .fwpp-ent-toolbar__views { display: inline-flex; gap: 4px; }
+
+/* Overview month: counter by the date, first chips per group, the rest behind "Show more". */
+.fwpp-social-grid .forwp-social-month .forwp-social-month__top { justify-content: flex-start; gap: 6px; }
+.fwpp-social-grid .forwp-social-month__top .forwp-social-month__zoom { margin-left: auto; }
+.fwpp-day-counts { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.fwpp-day-count { display: inline-flex; align-items: center; gap: 1px; padding: 0 5px; border-radius: 9px; color: #646970; font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fwpp-day-count.is-total { min-width: 18px; justify-content: center; background: #f0f0f1; color: #1d2327; font-weight: 600; }
+.fwpp-day-count .dashicons { width: 13px; height: 13px; font-size: 13px; }
+.fwpp-social-grid .forwp-social-month .fwpp-chip-more { display: none; }
+.fwpp-social-grid .forwp-social-month .is-expanded .fwpp-chip-more { display: flex; }
+.fwpp-day-more { display: block; margin-top: 6px; font-size: 12px; }
+.fwpp-key--swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; vertical-align: middle; }
+.fwpp-trend__value.is-small { font-size: 10px; font-weight: 600; }
+.fwpp-metrics-table { margin: 12px 0 16px; }
+.fwpp-metrics-table td { vertical-align: middle; font-variant-numeric: tabular-nums; }
+
+/* Overview: project header as a toolbar — title left, icon links right */
+.fwpp-project-goal .fwpp-goal-head {
+	padding-bottom: 8px;
+	margin-bottom: 12px;
+	border-bottom: 1px solid #dcdcde;
+}
+.fwpp-project-goal .fwpp-goal-head h2 { margin: 0 auto 0 0; }
+.fwpp-proj-tools { display: flex; gap: 4px; }
+.fwpp-proj-tool {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	border: 1px solid #c3c4c7;
+	border-radius: 3px;
+	color: #2271b1;
+	text-decoration: none;
+}
+.fwpp-proj-tool:hover, .fwpp-proj-tool:focus { border-color: #2271b1; background: #f0f6fc; color: #135e96; }
+
+/* Trend: click a week → day-by-day breakdown */
+.fwpp-trend-box { position: relative; }
+.fwpp-trend__col.is-clickable { cursor: pointer; outline: none; }
+.fwpp-trend__col.is-selected .fwpp-trend__hit,
+.fwpp-trend__col.is-clickable:focus .fwpp-trend__hit { fill: rgba(34, 113, 177, 0.1); }
+.fwpp-days {
+	position: absolute;
+	top: 16px;
+	z-index: 5;
+	width: 240px;
+	padding: 10px 12px;
+	background: #fff;
+	border: 1px solid #2271b1;
+	border-radius: 4px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, .12);
+}
+.fwpp-days__title { display: block; margin: 0 20px 6px 0; }
+.fwpp-days__close {
+	position: absolute;
+	top: 4px;
+	right: 6px;
+	border: 0;
+	background: none;
+	font-size: 18px;
+	line-height: 1;
+	color: #50575e;
+	cursor: pointer;
+}
+.fwpp-days__table { width: 100%; border-collapse: collapse; }
+.fwpp-days__table td, .fwpp-days__table th { padding: 3px 0; text-align: left; }
+.fwpp-days__table td + td, .fwpp-days__table th + th { text-align: right; }
+.fwpp-days__table tfoot th { border-top: 1px solid #dcdcde; padding-top: 6px; }
+.fwpp-days__date { color: #8c8f94; font-size: 11px; }
+.fwpp-days__diff { margin-left: 4px; font-size: 12px; }
+.fwpp-days__diff.is-up { color: #00a32a; }
+.fwpp-days__diff.is-down { color: #d63638; }
+
+/* Toolbar: refresh statistics */
+button.fwpp-proj-tool { background: #fff; padding: 0; cursor: pointer; }
+.fwpp-refresh-stats.is-busy .dashicons { animation: fwpp-spin 1s linear infinite; }
+.fwpp-refresh-stats.has-error { border-color: #d63638; color: #d63638; }
+@keyframes fwpp-spin { to { transform: rotate(360deg); } }
+
+/* SMM: one card per platform */
+.fwpp-platforms {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+	gap: 12px;
+	margin: 0 0 16px;
+}
+.fwpp-platform {
+	padding: 12px 14px;
+	background: #f6f7f7;
+	border-top: 3px solid var(--fwpp-c);
+	border-radius: 2px;
+}
+.fwpp-platform__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.fwpp-platform__head strong { font-size: 14px; }
+.fwpp-platform__head span { color: #646970; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.fwpp-platform__value { margin: 6px 0 8px; font-size: 24px; font-weight: 600; line-height: 1.1; color: #1d2327; }
+.fwpp-platform__value small { font-size: 13px; font-weight: 400; color: #646970; }
+.fwpp-platform__bar { height: 4px; background: #dcdcde; border-radius: 2px; overflow: hidden; }
+.fwpp-platform__bar i { display: block; height: 100%; background: var(--fwpp-c); }
+.fwpp-platform__foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12px; color: #646970; }
+.fwpp-platform__delta.is-up { color: #00a32a; }
+.fwpp-platform__delta.is-down { color: #d63638; }

@@ -9,12 +9,9 @@
 		projects: [],
 		plans: [],
 		items: [],
-		calendars: [],
 		insights: [],
 		meta: {},
 		sources: { taxonomies: [], parents: [] },
-		googleSettings: null,
-		googleCalendars: [],
 		planView: 'list',
 		selectedPlanId: 0,
 		selectedProductId: 0,
@@ -46,7 +43,6 @@
 			api( 'projects' ),
 			api( 'plans' ),
 			api( 'items' ),
-			api( 'calendars' ),
 			api( 'insights' ),
 			api( 'meta' ),
 			api( 'sources' ).catch( function () { return { taxonomies: [], parents: [] }; } ),
@@ -55,21 +51,15 @@
 			state.projects = data[ 0 ] || [];
 			state.plans = data[ 1 ] || [];
 			state.items = data[ 2 ] || [];
-			state.calendars = data[ 3 ] || [];
-			state.insights = data[ 4 ] || [];
-			state.meta = data[ 5 ] || {};
-			state.sources = data[ 6 ] || { taxonomies: [], parents: [] };
-			state.products = data[ 7 ] || [];
+			state.insights = data[ 3 ] || [];
+			state.meta = data[ 4 ] || {};
+			state.sources = data[ 5 ] || { taxonomies: [], parents: [] };
+			state.products = data[ 6 ] || [];
 		} );
 	}
 
 	function refresh() {
-		return loadAll().then( function () {
-			if ( fwppPlanner.page === 'fwpp-calendars' ) {
-				return loadGoogleData().then( renderCalendars );
-			}
-			renderPage();
-		} );
+		return loadAll().then( renderPage );
 	}
 
 	function esc( str ) {
@@ -186,7 +176,7 @@
 			return p.metric === metric && p.period === period && p.start_date;
 		} ).sort( function ( a, b ) {
 			return a.start_date < b.start_date ? -1 : 1;
-		} ).slice( -12 );
+		} );
 
 		if ( ! rows.length ) {
 			return '<p class="description">No plans with this metric yet.</p>';
@@ -207,12 +197,12 @@
 		max = Math.max( max, record || 0 ) * 1.12 || 1;
 
 		// Full width of the work area; each column keeps a minimum width, extra columns scroll horizontally.
-		var COL = 96, H = 280, L = 44, R = 16, T = 24, B = 40;
+		var COL = 64, H = 280, L = 44, R = 16, T = 24, B = 40;
 		var wrap = document.querySelector( '#wpbody-content .wrap' );
 		var avail = Math.max( 600, ( wrap ? wrap.clientWidth : 960 ) - 64 );
 		var W = Math.max( avail, L + R + COL * rows.length );
 		var cw = ( W - L - R ) / rows.length;
-		var bw = Math.min( 44, cw * 0.45 );
+		var bw = Math.min( 72, cw * 0.72 );
 		var y = function ( v ) { return T + ( H - T - B ) * ( 1 - v / max ); };
 		var svg = '<div class="fwpp-trend-scroll"><svg class="fwpp-trend" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Weekly trend">';
 
@@ -231,7 +221,7 @@
 			var cx = L + cw * i + cw / 2;
 			var fact = p.report ? p.report.f1_fact : p.fact;
 			var tip = esc( p.title ) + ' — T1 ' + num( p.target ) + ', F1 ' + num( fact ) + ( p.report && p.report.f2_fact_qa !== null ? ' (' + p.report.f2_fact_qa + '%)' : '' );
-			svg += '<g class="fwpp-trend__col"><title>' + tip + '</title>' +
+			svg += '<g class="fwpp-trend__col is-clickable" data-plan="' + p.id + '" tabindex="0" role="button"><title>' + tip + '</title>' +
 				'<rect class="fwpp-trend__hit" x="' + ( L + cw * i ) + '" y="' + T + '" width="' + cw + '" height="' + ( H - T - B ) + '"/>';
 			if ( fact !== null && fact !== undefined ) {
 				var h = Math.max( 1, y( 0 ) - y( fact ) );
@@ -254,7 +244,238 @@
 			'<span><i class="fwpp-key fwpp-key--bar"></i>F1 Fact</span>' +
 			'<span><i class="fwpp-key fwpp-key--target"></i>T1 Target</span>' +
 			'<span><i class="fwpp-key fwpp-key--record"></i>T2 Record</span>' +
-			'</div>' + svg;
+			'</div><div class="fwpp-trend-box">' + svg + '</div>';
+	}
+
+	/** Toolbar button: pull fresh statistics from GA and social sources, then redraw. */
+	function refreshStats() {
+		var buttons = document.querySelectorAll( '.fwpp-refresh-stats' );
+		if ( buttons[ 0 ] && buttons[ 0 ].classList.contains( 'is-busy' ) ) {
+			return;
+		}
+		buttons.forEach( function ( b ) { b.classList.add( 'is-busy' ); b.disabled = true; } );
+		var done = function ( msg ) {
+			document.querySelectorAll( '.fwpp-refresh-stats' ).forEach( function ( b ) { b.classList.remove( 'is-busy' ); b.disabled = false; } );
+			if ( window.wp && wp.a11y ) {
+				wp.a11y.speak( msg );
+			}
+		};
+		api( 'stats/refresh', { method: 'POST' } ).then( function ( res ) {
+			var errors = [];
+			var r = ( res && res.results ) || {};
+			if ( r.google && r.google !== 'ok' ) {
+				errors.push( 'Google: ' + r.google );
+			}
+			Object.keys( r.social || {} ).forEach( function ( k ) {
+				if ( r.social[ k ] !== 'ok' ) {
+					errors.push( k + ': ' + r.social[ k ] );
+				}
+			} );
+			return loadAll().then( renderPage ).then( function () {
+				done( errors.length ? 'Statistics refreshed with errors' : 'Statistics refreshed' );
+				if ( errors.length ) {
+					document.querySelectorAll( '.fwpp-refresh-stats' ).forEach( function ( b ) { b.title = 'Last refresh: ' + errors.join( '; ' ); b.classList.add( 'has-error' ); } );
+				}
+			} );
+		} ).catch( function () {
+			done( 'Statistics refresh failed' );
+		} );
+	}
+
+	/** Click on a week of the trend: day-by-day breakdown, total and change against the previous week. */
+	function onTrendWeek( e ) {
+		var refresh = e.target.closest( '.fwpp-refresh-stats' );
+		if ( refresh ) {
+			e.preventDefault();
+			refreshStats();
+			return;
+		}
+		var close = e.target.closest( '.fwpp-days__close' );
+		if ( close ) {
+			close.closest( '.fwpp-days' ).remove();
+			return;
+		}
+		var col = e.target.closest( '.fwpp-trend__col.is-clickable' );
+		if ( ! col ) {
+			return;
+		}
+		e.preventDefault();
+		var box = col.closest( '.fwpp-trend-box' );
+		var plan = state.plans.find( function ( p ) { return String( p.id ) === col.getAttribute( 'data-plan' ); } );
+		if ( ! box || ! plan ) {
+			return;
+		}
+		box.querySelectorAll( '.fwpp-trend__col.is-selected' ).forEach( function ( c ) { c.classList.remove( 'is-selected' ); } );
+		var old = box.querySelector( '.fwpp-days' );
+		if ( old && old.getAttribute( 'data-plan' ) === String( plan.id ) ) {
+			old.remove();
+			return;
+		}
+		if ( old ) {
+			old.remove();
+		}
+		col.classList.add( 'is-selected' );
+
+		var pop = document.createElement( 'div' );
+		pop.className = 'fwpp-days';
+		pop.setAttribute( 'data-plan', plan.id );
+		var colBox = col.getBoundingClientRect();
+		var boxRect = box.getBoundingClientRect();
+		var left = colBox.right - boxRect.left + 8;
+		if ( left + 240 > boxRect.width ) {
+			left = Math.max( 0, colBox.left - boxRect.left - 248 );
+		}
+		pop.style.left = left + 'px';
+		pop.innerHTML = '<p class="description">Loading…</p>';
+		box.appendChild( pop );
+
+		var fact = function ( p ) { return p ? ( p.report ? p.report.f1_fact : p.fact ) : null; };
+		var prevStart = new Date( plan.start_date + 'T00:00:00Z' );
+		prevStart.setUTCDate( prevStart.getUTCDate() - 7 );
+		prevStart = prevStart.toISOString().slice( 0, 10 );
+		var prev = state.plans.find( function ( p ) {
+			return p.metric === plan.metric && String( p.project_id ) === String( plan.project_id ) && p.start_date === prevStart;
+		} );
+		var names = [ 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' ];
+
+		api( 'plans/' + plan.id + '/days' ).then( function ( res ) {
+			var days = ( res && res.days ) || [];
+			var total = fact( plan );
+			var before = fact( prev );
+			var diff = '';
+			if ( total !== null && total !== undefined && before !== null && before !== undefined ) {
+				var d = total - before;
+				var share = before ? ' (' + ( d >= 0 ? '+' : '' ) + Math.round( d / before * 100 ) + '%)' : '';
+				diff = '<span class="fwpp-days__diff ' + ( d >= 0 ? 'is-up' : 'is-down' ) + '" title="vs ' + esc( prev.title ) + ': ' + before + '">' + ( d >= 0 ? '+' : '' ) + d + share + '</span>';
+			}
+			pop.innerHTML = '<button type="button" class="fwpp-days__close" aria-label="Close">×</button>' +
+				'<strong class="fwpp-days__title">' + esc( plan.title ) + '</strong>' +
+				'<table class="fwpp-days__table"><tbody>' +
+				days.map( function ( day ) {
+					return '<tr><td>' + names[ new Date( day.date + 'T00:00:00Z' ).getUTCDay() ] + ' <span class="fwpp-days__date">' + esc( day.date.slice( 5 ) ) + '</span></td><td>' + num( day.value ) + '</td></tr>';
+				} ).join( '' ) +
+				'</tbody><tfoot><tr><th>Total</th><th>' + num( total ) + ' ' + diff + '</th></tr></tfoot></table>';
+		} ).catch( function () {
+			pop.innerHTML = '<button type="button" class="fwpp-days__close" aria-label="Close">×</button><p class="description">Could not load days.</p>';
+		} );
+	}
+
+	// Colour of a goal metric in grouped charts: platform colours, then a neutral palette.
+	function metricColor( metric, i ) {
+		var known = { youtube: '#d63638', tiktok: '#1d2327', facebook: '#2271b1', instagram: '#c13584', linkedin: '#0a66c2' };
+		for ( var k in known ) {
+			if ( metric.indexOf( k ) !== -1 ) {
+				return known[ k ];
+			}
+		}
+		return [ '#72aee6', '#00a32a', '#dba617', '#8c8f94', '#9b51e0' ][ i % 5 ];
+	}
+
+	function metricLabel( metric ) {
+		return ( state.meta.goal_metrics || {} )[ metric ] || metric;
+	}
+
+	/** Current week of several metrics side by side: one card per platform with fact, target and change. */
+	function metricsTable( currents ) {
+		var fact = function ( p ) { return p ? ( p.report ? p.report.f1_fact : p.fact ) : null; };
+		return '<div class="fwpp-platforms">' + currents.map( function ( p, i ) {
+			var color = metricColor( p.metric, i );
+			var parts = metricLabel( p.metric ).split( ' · ' );
+			var name = parts.length > 1 ? parts.slice( 1 ).join( ' · ' ) : parts[ 0 ];
+			var kind = parts.length > 1 ? parts[ 0 ] : '';
+			var f = fact( p );
+			var has = f !== null && f !== undefined;
+			var pctDone = has && p.target ? Math.min( 100, Math.round( f / p.target * 100 ) ) : 0;
+			var prevStart = new Date( p.start_date + 'T00:00:00Z' );
+			prevStart.setUTCDate( prevStart.getUTCDate() - 7 );
+			prevStart = prevStart.toISOString().slice( 0, 10 );
+			var prev = state.plans.find( function ( x ) {
+				return x.metric === p.metric && String( x.project_id ) === String( p.project_id ) && x.start_date === prevStart;
+			} );
+			var before = fact( prev );
+			var delta = '';
+			if ( has && before !== null && before !== undefined ) {
+				var d = f - before;
+				delta = '<span class="fwpp-platform__delta ' + ( d >= 0 ? 'is-up' : 'is-down' ) + '" title="vs ' + esc( prev.title ) + ': ' + before + '">' +
+					( d >= 0 ? '▲ +' : '▼ ' ) + d + ( before ? ' (' + ( d >= 0 ? '+' : '' ) + Math.round( d / before * 100 ) + '%)' : '' ) + '</span>';
+			}
+			return '<div class="fwpp-platform" style="--fwpp-c:' + color + '">' +
+				'<div class="fwpp-platform__head"><strong>' + esc( name ) + '</strong><span>' + esc( kind ) + '</span></div>' +
+				'<div class="fwpp-platform__value">' + ( has ? num( f ) : '—' ) + '<small>' + ( p.target !== null && p.target !== undefined ? ' / ' + num( p.target ) : '' ) + '</small></div>' +
+				'<div class="fwpp-platform__bar" title="' + pctDone + '% of T1"><i style="width:' + pctDone + '%"></i></div>' +
+				'<div class="fwpp-platform__foot">' + ( delta || '<span class="fwpp-platform__delta">—</span>' ) +
+				'<span title="' + esc( p.title ) + '">' + esc( p.start_date.slice( 5 ) ) + ' → ' + esc( p.end_date.slice( 5 ) ) + '</span></div>' +
+				'</div>';
+		} ).join( '' ) + '</div>';
+	}
+
+	/**
+	 * Weekly trend of several metrics in one chart: per week a group of bars, one per metric, each with its T1 tick.
+	 */
+	function groupedTrendChart( metrics, period, projectId ) {
+		var byWeek = {};
+		var max = 0;
+		state.plans.forEach( function ( p ) {
+			if ( ( projectId && String( p.project_id ) !== String( projectId ) ) || metrics.indexOf( p.metric ) === -1 || p.period !== period || ! p.start_date ) {
+				return;
+			}
+			byWeek[ p.start_date ] = byWeek[ p.start_date ] || {};
+			byWeek[ p.start_date ][ p.metric ] = p;
+			max = Math.max( max, ( p.report && p.report.f1_fact ) || 0, p.target || 0 );
+		} );
+		var weeks = Object.keys( byWeek ).sort().slice( -12 );
+		if ( ! weeks.length ) {
+			return '<p class="description">No plans with these metrics yet.</p>';
+		}
+		max = max * 1.12 || 1;
+
+		var n = metrics.length;
+		var COL = 40 + 26 * n, H = 280, L = 44, R = 16, T = 24, B = 40;
+		var wrap = document.querySelector( '#wpbody-content .wrap' );
+		var avail = Math.max( 600, ( wrap ? wrap.clientWidth : 960 ) - 64 );
+		var W = Math.max( avail, L + R + COL * weeks.length );
+		var cw = ( W - L - R ) / weeks.length;
+		var bw = Math.min( 28, ( cw * 0.8 ) / n );
+		var y = function ( v ) { return T + ( H - T - B ) * ( 1 - v / max ); };
+		var svg = '<div class="fwpp-trend-scroll"><svg class="fwpp-trend" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Weekly trend by metric">';
+
+		[ 0, 0.25, 0.5, 0.75, 1 ].forEach( function ( f ) {
+			var v = Math.round( max * f );
+			svg += '<line class="fwpp-trend__grid" x1="' + L + '" x2="' + ( W - R ) + '" y1="' + y( v ) + '" y2="' + y( v ) + '"/>' +
+				'<text class="fwpp-trend__axis" x="' + ( L - 6 ) + '" y="' + ( y( v ) + 4 ) + '" text-anchor="end">' + v + '</text>';
+		} );
+
+		weeks.forEach( function ( week, wi ) {
+			var cx = L + cw * wi + cw / 2;
+			var x0 = cx - ( bw * n ) / 2;
+			svg += '<g class="fwpp-trend__col">';
+			metrics.forEach( function ( metric, mi ) {
+				var p = byWeek[ week ][ metric ];
+				if ( ! p ) {
+					return;
+				}
+				var fact = p.report ? p.report.f1_fact : p.fact;
+				var bx = x0 + bw * mi;
+				var color = metricColor( metric, mi );
+				svg += '<g><title>' + esc( metricLabel( metric ) ) + ' · ' + esc( p.title ) + ' — T1 ' + num( p.target ) + ', F1 ' + num( fact ) + '</title>' +
+					'<rect class="fwpp-trend__hit" x="' + bx + '" y="' + T + '" width="' + bw + '" height="' + ( H - T - B ) + '"/>';
+				if ( fact !== null && fact !== undefined ) {
+					var h = Math.max( 1, y( 0 ) - y( fact ) );
+					svg += '<rect x="' + ( bx + 1 ) + '" y="' + ( y( 0 ) - h ) + '" width="' + Math.max( 1, bw - 2 ) + '" height="' + h + '" rx="2" fill="' + color + '"' + ( p.status === 'active' ? '' : ' fill-opacity="0.55"' ) + '/>' +
+						'<text class="fwpp-trend__value is-small" x="' + ( bx + bw / 2 ) + '" y="' + ( y( fact ) - 4 ) + '" text-anchor="middle">' + fact + '</text>';
+				}
+				if ( p.target !== null ) {
+					svg += '<line class="fwpp-trend__target" x1="' + bx + '" x2="' + ( bx + bw ) + '" y1="' + y( p.target ) + '" y2="' + y( p.target ) + '"/>';
+				}
+				svg += '</g>';
+			} );
+			svg += '<text class="fwpp-trend__axis" x="' + cx + '" y="' + ( H - B + 18 ) + '" text-anchor="middle">' + esc( week.slice( 5 ) ) + '</text></g>';
+		} );
+		svg += '</svg></div>';
+
+		return '<div class="fwpp-trend-legend">' + metrics.map( function ( metric, i ) {
+			return '<span><i class="fwpp-key fwpp-key--swatch" style="background:' + metricColor( metric, i ) + '"></i>' + esc( metricLabel( metric ) ) + '</span>';
+		} ).join( '' ) + '<span><i class="fwpp-key fwpp-key--target"></i>T1 Target</span></div>' + svg;
 	}
 
 	function sourceFields( item ) {
@@ -448,8 +669,6 @@
 			'<label class="fwpp-full">Notes<textarea name="notes" rows="4">' + esc( item.notes || '' ) + '</textarea></label>' +
 			'</div>' +
 			( item.series ? '<p>' + seriesLine( item.series ) + '</p>' : '' ) +
-			( item.google_synced ? '<p><span class="fwpp-badge fwpp-badge--ready">Synced to Google</span></p>' : '' ) +
-			( item.google_url ? '<p><a class="button button-secondary" href="' + esc( item.google_url ) + '" target="_blank" rel="noopener">' + esc( fwppPlanner.i18n.addGoogle ) + '</a></p>' : '' ) +
 			'<div class="fwpp-modal__actions">' +
 			( item.id ? '<button type="button" class="button button-link-delete fwpp-delete">Delete</button>' : '' ) +
 			'<button type="button" class="button fwpp-cancel">Cancel</button>' +
@@ -583,19 +802,7 @@
 	}
 
 	function renderDashboard() {
-		var el = document.getElementById( 'fwpp-dashboard' );
-		if ( ! el ) {
-			return;
-		}
 		var activePlans = state.plans.filter( function ( p ) { return p.status === 'active'; } );
-		el.innerHTML =
-			'<div class="fwpp-stats">' +
-			'<div class="fwpp-stat"><strong>' + state.projects.length + '</strong><span>Projects</span></div>' +
-			'<div class="fwpp-stat"><strong>' + activePlans.length + '</strong><span>Active plans</span></div>' +
-			'<div class="fwpp-stat"><strong>' + state.items.length + '</strong><span>Items</span></div>' +
-			'<div class="fwpp-stat"><strong>' + state.insights.length + '</strong><span>Insights</span></div>' +
-			'<div class="fwpp-stat"><strong>' + state.calendars.length + '</strong><span>Calendars</span></div>' +
-			'</div>';
 
 		var goalEl = document.getElementById( 'fwpp-current-goal' );
 		if ( goalEl ) {
@@ -604,18 +811,42 @@
 				var own = activePlans.filter( function ( p ) {
 					return String( p.project_id ) === String( project.id ) && p.metric;
 				} );
-				var current = own.find( function ( p ) { return p.start_date <= today && p.end_date >= today; } ) ||
-					own.sort( function ( a, b ) { return a.start_date < b.start_date ? -1 : 1; } )[ 0 ];
+				// One current plan per metric: platforms (Views · YouTube, · TikTok…) stay separate, never merged.
+				var metrics = [];
+				own.forEach( function ( p ) {
+					if ( metrics.indexOf( p.metric ) === -1 ) {
+						metrics.push( p.metric );
+					}
+				} );
+				var currents = metrics.map( function ( metric ) {
+					var mine = own.filter( function ( p ) { return p.metric === metric; } );
+					return mine.find( function ( p ) { return p.start_date <= today && p.end_date >= today; } ) ||
+						mine.slice().sort( function ( a, b ) { return a.start_date < b.start_date ? -1 : 1; } )[ 0 ];
+				} );
 				var slot = project.project_type === 'entities' ? '<div class="fwpp-goal-head__tools" data-project="' + project.id + '"></div>' : '';
-				var html = '<div class="fwpp-project-goal"><div class="fwpp-goal-head"><h2>' + esc( project.title ) + projectAdminLinks( project ) + '</h2>' + slot + '</div>';
+				var html = '<div class="fwpp-project-goal"><div class="fwpp-goal-head"><h2>' + esc( project.title ) + '</h2>' + slot + projectAdminLinks( project ) + '</div>';
 				var entities = project.project_type === 'entities' ? '<div class="fwpp-entities" data-project="' + project.id + '"></div>' : '';
-				if ( ! current ) {
+				if ( ! currents.length ) {
 					return html + ( entities || '<p class="description">No active plan with a goal metric. <a href="admin.php?page=fwpp-plans">Set T1 on a plan →</a></p>' ) + '</div>';
 				}
-				var label = ( state.meta.goal_metrics || {} )[ current.metric ] || current.metric;
-				return html + reportCard( current ) +
-					'<h4>' + esc( label ) + ' — weekly trend</h4>' + trendChart( current.metric, 'weekly', project.id ) + entities + '</div>';
+				if ( currents.length > 1 ) {
+					// Several metrics (e.g. views per platform): one table and one grouped chart, never summed.
+					return html + metricsTable( currents ) +
+						'<h4>Weekly trend</h4>' +
+						groupedTrendChart( metrics, 'weekly', project.id ) + entities + '</div>';
+				}
+				return html + reportCard( currents[ 0 ] ) +
+					'<h4>' + esc( metricLabel( currents[ 0 ].metric ) ) + ' — weekly trend</h4>' + trendChart( currents[ 0 ].metric, 'weekly', project.id ) + entities + '</div>';
 			} ).join( '' );
+			if ( ! goalEl.dataset.daysBound ) {
+				goalEl.dataset.daysBound = '1';
+				goalEl.addEventListener( 'click', onTrendWeek );
+				goalEl.addEventListener( 'keydown', function ( e ) {
+					if ( e.key === 'Enter' || e.key === ' ' ) {
+						onTrendWeek( e );
+					}
+				} );
+			}
 			goalEl.querySelectorAll( '.fwpp-entities' ).forEach( function ( box ) {
 				var pr = state.projects.find( function ( x ) { return String( x.id ) === box.getAttribute( 'data-project' ); } );
 				if ( pr ) {
@@ -658,6 +889,77 @@
 
 	function rowActions( cls, id ) {
 		return '<div class="row-actions"><span class="edit"><button type="button" class="button-link ' + cls + '" data-id="' + id + '">Edit</button></span></div>';
+	}
+
+	// Drag handle cell: drag the row, or move it with the up and down arrow keys.
+	function sortCell( title ) {
+		return '<td class="fwpp-sort"><button type="button" aria-label="' + esc( 'Move ' + title + ': drag, or use the up and down arrow keys' ) + '"><span class="dashicons dashicons-menu" aria-hidden="true"></span></button></td>';
+	}
+
+	/**
+	 * Order of rows by dragging. Each item (tr or tbody) carries data-id; the order is saved to /order.
+	 *
+	 * @param {Element} box   Element whose direct children are the sortable items.
+	 * @param {string}  type  project | plan.
+	 * @param {Array}   list  state array to keep in the same order.
+	 */
+	function makeSortable( box, type, list ) {
+		var save = function () {
+			var ids = Array.prototype.map.call( box.querySelectorAll( ':scope > [data-id]' ), function ( el ) {
+				return Number( el.getAttribute( 'data-id' ) );
+			} );
+			list.sort( function ( a, b ) { return ids.indexOf( Number( a.id ) ) - ids.indexOf( Number( b.id ) ); } );
+			api( 'order', { method: 'POST', body: { type: type, ids: ids } } ).then( function () {
+				box.classList.remove( 'is-unsaved' );
+				wp.a11y && wp.a11y.speak( fwppPlanner.i18n.orderSaved );
+			} ).catch( function () {
+				box.classList.add( 'is-unsaved' );
+				box.setAttribute( 'data-message', fwppPlanner.i18n.orderUnsaved );
+				wp.a11y && wp.a11y.speak( fwppPlanner.i18n.orderUnsaved, 'assertive' );
+			} );
+		};
+		if ( typeof jQuery !== 'undefined' && jQuery.fn.sortable ) {
+			jQuery( box ).sortable( {
+				items: '> [data-id]',
+				axis: 'y',
+				handle: '.fwpp-sort button',
+				cancel: '',
+				placeholder: 'fwpp-sort-place',
+				forcePlaceholderSize: true,
+				helper: function ( e, item ) {
+					item.find( 'td' ).each( function () {
+						jQuery( this ).width( jQuery( this ).width() );
+					} );
+					return item;
+				},
+				start: function ( e, ui ) {
+					var cols = ui.item.is( 'tr' ) ? ui.item.children().length : ui.item.find( 'tr' ).first().children().length;
+					var cell = '<td colspan="' + cols + '"></td>';
+					ui.placeholder.html( ui.item.is( 'tr' ) ? cell : '<tr>' + cell + '</tr>' ).height( ui.item.outerHeight() );
+				},
+				stop: function ( e, ui ) {
+					ui.item.find( 'td' ).css( 'width', '' );
+				},
+				update: save,
+			} );
+		}
+		box.addEventListener( 'keydown', function ( e ) {
+			var button = e.target.closest( '.fwpp-sort button' );
+			var item = button && button.closest( '[data-id]' );
+			if ( ! item || item.parentNode !== box || ( 'ArrowUp' !== e.key && 'ArrowDown' !== e.key ) ) {
+				return;
+			}
+			e.preventDefault();
+			if ( 'ArrowUp' === e.key && item.previousElementSibling && item.previousElementSibling.hasAttribute( 'data-id' ) ) {
+				box.insertBefore( item, item.previousElementSibling );
+			} else if ( 'ArrowDown' === e.key && item.nextElementSibling ) {
+				box.insertBefore( item.nextElementSibling, item );
+			} else {
+				return;
+			}
+			button.focus();
+			save();
+		} );
 	}
 
 	function projectForm( p ) {
@@ -726,23 +1028,27 @@
 	}
 
 	function projectAdminLinks( project ) {
-		var links = [ [ 'admin.php?page=fwpp-plans', 'Plans' ], [ 'admin.php?page=fwpp-items', 'Kanban' ] ];
+		var links = [
+			[ 'admin.php?page=fwpp-plans', 'Plans', 'calendar-alt' ],
+			[ 'admin.php?page=fwpp-items', 'Kanban', 'columns' ],
+		];
 		if ( project.project_type !== 'entities' ) {
-			links.push( [ 'edit-tags.php?taxonomy=fwpp_metric&post_type=fwpp_plan', 'Metrics' ] );
+			links.push( [ 'edit-tags.php?taxonomy=fwpp_metric&post_type=fwpp_plan', 'Metrics', 'chart-bar' ] );
 		} else {
 			entitySources( project ).forEach( function ( src ) {
 				if ( src === 'products' || src.indexOf( 'products:' ) === 0 ) {
-					links.push( [ 'edit-tags.php?taxonomy=fwpp_product&post_type=fwpp_item', 'Products' ] );
+					links.push( [ 'edit-tags.php?taxonomy=fwpp_product&post_type=fwpp_item', 'Products', 'products' ] );
 				} else if ( src.indexOf( 'taxonomy:' ) === 0 ) {
-					links.push( [ 'edit-tags.php?taxonomy=' + encodeURIComponent( src.slice( 9 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Terms' ] );
+					links.push( [ 'edit-tags.php?taxonomy=' + encodeURIComponent( src.slice( 9 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Terms', 'tag' ] );
 				} else if ( src.indexOf( 'post_type:' ) === 0 ) {
-					links.push( [ 'edit.php?post_type=' + encodeURIComponent( src.slice( 10 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Records' ] );
+					links.push( [ 'edit.php?post_type=' + encodeURIComponent( src.slice( 10 ) ), ( state.meta.entity_sources || {} )[ src ] || 'Records', 'admin-post' ] );
 				}
 			} );
 		}
-		return links.map( function ( l ) {
-			return ' <a class="page-title-action" href="' + esc( l[ 0 ] ) + '">' + esc( l[ 1 ] ) + '</a>';
-		} ).join( '' );
+		return '<div class="fwpp-proj-tools">' + links.map( function ( l ) {
+			return '<a class="fwpp-proj-tool" href="' + esc( l[ 0 ] ) + '" title="' + esc( l[ 1 ] ) + '" aria-label="' + esc( l[ 1 ] ) + '"><span class="dashicons dashicons-' + l[ 2 ] + '" aria-hidden="true"></span></a>';
+		} ).join( '' ) +
+			'<button type="button" class="fwpp-proj-tool fwpp-refresh-stats" title="Refresh statistics" aria-label="Refresh statistics"><span class="dashicons dashicons-update" aria-hidden="true"></span></button></div>';
 	}
 
 	function openEntityDay( date, events ) {
@@ -778,6 +1084,58 @@
 			html += '<h3>Shared</h3><table class="widefat striped"><tbody>' + posts.map( function ( r ) { return row( esc( r.platform ), link( r.url || r.edit_url, r.title ), esc( r.status ) ); } ).join( '' ) + '</tbody></table>';
 		}
 		openModal( date, '<form>' + ( html || '<p class="description">Nothing on this day.</p>' ) + '<div class="fwpp-modal__actions"><button type="button" class="button fwpp-cancel">Close</button></div></form>', function () {} );
+	}
+
+	/**
+	 * Month cells: a counter by the date, the first few chips of each group (site, then shared),
+	 * the rest behind "Show more". Keeps the rows of the month at a sane height.
+	 */
+	function collapseDays( el ) {
+		var limit = 4;
+		el.querySelectorAll( '.forwp-social-month__cell' ).forEach( function ( cell ) {
+			var chips = Array.prototype.filter.call( cell.children, function ( c ) { return c.classList.contains( 'forwp-social-chip' ); } );
+			if ( ! chips.length ) {
+				return;
+			}
+			var top = cell.querySelector( '.forwp-social-month__top' );
+			var day = top && top.querySelector( '.forwp-social-month__day' );
+			var site = chips.filter( function ( c ) { return c.classList.contains( 'forwp-social-chip--site' ); } );
+			var shared = chips.filter( function ( c ) { return ! c.classList.contains( 'forwp-social-chip--site' ); } );
+			var series = cell.querySelectorAll( '.forwp-social-month__series li' ).length;
+			if ( day ) {
+				// Total, categories, materials, reposts.
+				var counts = [
+					[ 'is-total', '', chips.length, 'Total' ],
+					[ '', 'dashicons-category', series, 'Categories' ],
+					[ '', 'dashicons-media-document', site.length, 'Materials' ],
+					[ '', 'dashicons-share', shared.length, 'Reposts' ],
+				];
+				var box = document.createElement( 'span' );
+				box.className = 'fwpp-day-counts';
+				box.innerHTML = counts.map( function ( c ) {
+					return '<span class="fwpp-day-count ' + c[ 0 ] + '" title="' + c[ 3 ] + ': ' + c[ 2 ] + '">' +
+						( c[ 1 ] ? '<span class="dashicons ' + c[ 1 ] + '" aria-hidden="true"></span>' : '' ) + c[ 2 ] +
+						'<span class="screen-reader-text"> ' + c[ 3 ] + '</span></span>';
+				} ).join( '' );
+				day.insertAdjacentElement( 'afterend', box );
+			}
+			var hidden = site.slice( limit ).concat( shared.slice( limit ) );
+			if ( ! hidden.length ) {
+				return;
+			}
+			hidden.forEach( function ( c ) { c.classList.add( 'fwpp-chip-more' ); } );
+			var more = document.createElement( 'button' );
+			more.type = 'button';
+			more.className = 'button-link fwpp-day-more';
+			more.setAttribute( 'aria-expanded', 'false' );
+			more.textContent = 'Show ' + hidden.length + ' more';
+			more.addEventListener( 'click', function () {
+				var open = cell.classList.toggle( 'is-expanded' );
+				more.setAttribute( 'aria-expanded', open ? 'true' : 'false' );
+				more.textContent = open ? 'Show less' : 'Show ' + hidden.length + ' more';
+			} );
+			cell.appendChild( more );
+		} );
 	}
 
 	function renderEntitiesPanel( el, project ) {
@@ -862,6 +1220,7 @@
 					var top = cell.querySelector( '.forwp-social-month__series' ) || cell.querySelector( '.forwp-social-month__top' );
 					top.insertAdjacentElement( 'afterend', chip );
 				} );
+				collapseDays( el );
 				el.querySelectorAll( 'a[href^="#fwpp-month="]' ).forEach( function ( a ) {
 					a.addEventListener( 'click', function ( ev ) {
 						ev.preventDefault();
@@ -936,14 +1295,14 @@
 		}
 		el.innerHTML =
 			'<p><button type="button" class="button button-primary" id="fwpp-new-project">' + esc( fwppPlanner.i18n.newProject ) + '</button></p>' +
-			'<table class="wp-list-table widefat fixed striped"><thead><tr><th class="column-primary">Project</th><th>Plans</th><th>Items</th><th>ICS feed</th></tr></thead><tbody>' +
+			'<table class="wp-list-table widefat fixed striped fwpp-sortable"><thead><tr><th class="fwpp-sort"><span class="screen-reader-text">Order</span></th><th class="column-primary">Project</th><th>Plans</th><th>Items</th></tr></thead><tbody>' +
 			state.projects.map( function ( p ) {
-				return '<tr><td class="column-primary"><strong><button type="button" class="button-link row-title fwpp-edit-project" data-id="' + p.id + '">' + esc( p.title ) + '</button></strong><br><small>' + esc( ( p.notes || '' ).substring( 0, 80 ) ) + '</small>' +
+				return '<tr data-id="' + p.id + '">' + sortCell( p.title ) + '<td class="column-primary"><strong><button type="button" class="button-link row-title fwpp-edit-project" data-id="' + p.id + '">' + esc( p.title ) + '</button></strong><br><small>' + esc( ( p.notes || '' ).substring( 0, 80 ) ) + '</small>' +
 					rowActions( 'fwpp-edit-project', p.id ) + '</td>' +
-					'<td>' + p.plan_count + '</td><td>' + p.item_count + '</td>' +
-					'<td><code style="font-size:11px">' + esc( p.ics_url ) + '</code></td></tr>';
+					'<td>' + p.plan_count + '</td><td>' + p.item_count + '</td></tr>';
 			} ).join( '' ) +
 			'</tbody></table>';
+		makeSortable( el.querySelector( 'tbody' ), 'project', state.projects );
 
 		document.getElementById( 'fwpp-new-project' ).addEventListener( 'click', function () {
 			openModal( fwppPlanner.i18n.newProject,
@@ -1020,10 +1379,10 @@
 
 		if ( state.planView === 'list' ) {
 			content.innerHTML =
-				'<table class="wp-list-table widefat fixed striped"><thead><tr><th class="column-primary">Plan</th><th>Period</th><th>Dates</th><th>Status</th><th>Metric</th><th>T1</th><th>F1</th><th>F2</th><th>T2</th><th>Items</th></tr></thead><tbody>' +
+				'<table class="wp-list-table widefat fixed striped fwpp-sortable"><thead><tr><th class="fwpp-sort"><span class="screen-reader-text">Order</span></th><th class="column-primary">Plan</th><th>Period</th><th>Dates</th><th>Status</th><th>Metric</th><th>T1</th><th>F1</th><th>F2</th><th>T2</th><th>Items</th></tr></thead>' +
 				state.plans.map( function ( p ) {
 					var r = p.report || {};
-					return '<tr><td class="column-primary"><strong><button type="button" class="button-link row-title fwpp-edit-plan" data-id="' + p.id + '">' + esc( p.title ) + '</button></strong><br><small>' + esc( p.project ) + '</small>' +
+					return '<tbody data-id="' + p.id + '"><tr>' + sortCell( p.title ) + '<td class="column-primary"><strong><button type="button" class="button-link row-title fwpp-edit-plan" data-id="' + p.id + '">' + esc( p.title ) + '</button></strong><br><small>' + esc( p.project ) + '</small>' +
 						rowActions( 'fwpp-edit-plan', p.id ) + '</td>' +
 						'<td>' + esc( p.period_label ) + '</td>' +
 						'<td>' + esc( p.start_date ) + ' → ' + esc( p.end_date ) + '</td><td><span class="fwpp-badge">' + esc( p.status_label ) + '</span></td>' +
@@ -1032,10 +1391,11 @@
 						'<td>' + p.item_count + '</td></tr>' +
 						( function () {
 							var block = seriesBlock( p );
-							return block ? '<tr class="fwpp-plan-series"><td colspan="10">' + block + '</td></tr>' : '';
-						}() );
+							return block ? '<tr class="fwpp-plan-series"><td colspan="11">' + block + '</td></tr>' : '';
+						}() ) + '</tbody>';
 				} ).join( '' ) +
-				'</tbody></table>';
+				'</table>';
+			makeSortable( content.querySelector( 'table' ), 'plan', state.plans );
 			content.querySelectorAll( '.fwpp-edit-plan' ).forEach( function ( btn ) {
 				btn.addEventListener( 'click', function () {
 					var p = state.plans.find( function ( x ) { return String( x.id ) === btn.getAttribute( 'data-id' ); } );
@@ -1270,156 +1630,6 @@
 		} );
 	}
 
-	function renderCalendars() {
-		var el = document.getElementById( 'fwpp-calendars' );
-		if ( ! el ) {
-			return;
-		}
-
-		var gs = state.googleSettings || { connected: false, client_id: '', redirect_uri: '' };
-		var notice = '';
-		var params = new URLSearchParams( window.location.search );
-		if ( params.get( 'fwpp_google_done' ) === '1' ) {
-			notice = '<div class="notice notice-success"><p>Google Calendar connected.</p></div>';
-		} else if ( params.get( 'fwpp_google_done' ) === '0' ) {
-			notice = '<div class="notice notice-error"><p>' + esc( params.get( 'fwpp_google_msg' ) || 'Connection failed.' ) + '</p></div>';
-		}
-
-		el.innerHTML = notice +
-			'<div class="fwpp-panel"><h2>Google Calendar API</h2>' +
-			'<p class="description">Items with a due date sync automatically to Google when saved. See GOOGLE-SETUP.md in the plugin folder.</p>' +
-			'<form id="fwpp-google-settings" class="fwpp-form-grid">' +
-			'<label class="fwpp-full">Client ID<input type="text" name="client_id" value="' + esc( gs.client_id || '' ) + '"></label>' +
-			'<label class="fwpp-full">Client Secret<input type="password" name="client_secret" value="' + esc( gs.has_secret ? '********' : '' ) + '" placeholder="Paste secret"></label>' +
-			'<label class="fwpp-full">Redirect URI (copy to Google Cloud Console)<br><code>' + esc( gs.redirect_uri || '' ) + '</code></label>' +
-			'<p>' +
-			( gs.connected
-				? '<span class="fwpp-badge fwpp-badge--ready">Connected' + ( gs.email ? ': ' + esc( gs.email ) : '' ) + '</span> '
-					+ '<button type="button" class="button" id="fwpp-google-disconnect">Disconnect</button> '
-					+ '<button type="button" class="button button-primary" id="fwpp-google-sync-all">Sync all items now</button>'
-				: '<button type="button" class="button button-primary" id="fwpp-google-connect">Connect Google Account</button>' ) +
-			' <button type="submit" class="button">Save credentials</button></p></form></div>' +
-			'<div class="fwpp-panel"><h2>Calendar connections</h2>' +
-			'<p><button type="button" class="button button-primary" id="fwpp-new-calendar">' + esc( fwppPlanner.i18n.newCalendar ) + '</button></p>' +
-			'<table class="fwpp-table"><thead><tr><th>Label</th><th>Project</th><th>Google calendar</th><th>Sync</th><th>ICS</th><th></th></tr></thead><tbody>' +
-			state.calendars.map( function ( c ) {
-				return '<tr><td><strong>' + esc( c.label ) + '</strong></td><td>' + esc( c.project || 'All' ) + '</td>' +
-					'<td><code>' + esc( c.google_calendar_id || 'primary' ) + '</code></td>' +
-					'<td>' + ( c.sync_enabled ? 'Yes' : 'No' ) + '</td>' +
-					'<td><code style="font-size:11px">' + esc( c.ics_url ) + '</code></td>' +
-					'<td><button type="button" class="button button-small fwpp-edit-cal" data-id="' + esc( c.id ) + '">Edit</button> ' +
-					'<button type="button" class="button button-small fwpp-del-cal" data-id="' + esc( c.id ) + '">Remove</button></td></tr>';
-			} ).join( '' ) +
-			'</tbody></table></div>';
-
-		document.getElementById( 'fwpp-google-settings' ).addEventListener( 'submit', function ( e ) {
-			e.preventDefault();
-			var f = e.target;
-			api( 'google/settings', {
-				method: 'POST',
-				body: { client_id: f.client_id.value, client_secret: f.client_secret.value },
-			} ).then( function ( settings ) {
-				state.googleSettings = settings;
-				alert( fwppPlanner.i18n.saved );
-			} );
-		} );
-
-		var connectBtn = document.getElementById( 'fwpp-google-connect' );
-		if ( connectBtn ) {
-			connectBtn.addEventListener( 'click', function () {
-				api( 'google/auth-url' ).then( function ( data ) {
-					window.location.href = data.url;
-				} ).catch( function () { alert( fwppPlanner.i18n.error ); } );
-			} );
-		}
-
-		var disconnectBtn = document.getElementById( 'fwpp-google-disconnect' );
-		if ( disconnectBtn ) {
-			disconnectBtn.addEventListener( 'click', function () {
-				api( 'google/disconnect', { method: 'POST' } ).then( refresh );
-			} );
-		}
-
-		var syncAllBtn = document.getElementById( 'fwpp-google-sync-all' );
-		if ( syncAllBtn ) {
-			syncAllBtn.addEventListener( 'click', function () {
-				syncAllBtn.disabled = true;
-				api( 'google/sync-all', { method: 'POST' } ).then( function ( result ) {
-					alert( 'Synced: ' + result.synced + ', failed: ' + result.failed );
-					syncAllBtn.disabled = false;
-					refresh();
-				} );
-			} );
-		}
-
-		document.getElementById( 'fwpp-new-calendar' ).addEventListener( 'click', function () {
-			openCalendarModal( null );
-		} );
-
-		el.querySelectorAll( '.fwpp-edit-cal' ).forEach( function ( btn ) {
-			btn.addEventListener( 'click', function () {
-				var cal = state.calendars.find( function ( c ) { return c.id === btn.getAttribute( 'data-id' ); } );
-				openCalendarModal( cal );
-			} );
-		} );
-
-		el.querySelectorAll( '.fwpp-del-cal' ).forEach( function ( btn ) {
-			btn.addEventListener( 'click', function () {
-				if ( confirm( fwppPlanner.i18n.confirmDel ) ) {
-					api( 'calendars/' + btn.getAttribute( 'data-id' ), { method: 'DELETE' } ).then( refresh );
-				}
-			} );
-		} );
-	}
-
-	function openCalendarModal( cal ) {
-		var googleOptions = '<option value="primary">primary (default)</option>';
-		state.googleCalendars.forEach( function ( g ) {
-			var sel = cal && cal.google_calendar_id === g.id ? ' selected' : '';
-			googleOptions += '<option value="' + esc( g.id ) + '"' + sel + '>' + esc( g.summary ) + ( g.primary ? ' (primary)' : '' ) + '</option>';
-		} );
-
-		openModal(
-			cal ? cal.label : fwppPlanner.i18n.newCalendar,
-			'<form class="fwpp-cal-form">' +
-			'<label>Label<input type="text" name="label" required value="' + esc( cal && cal.label || '' ) + '"></label>' +
-			'<label>Project<select name="project_id">' + projectOptions( cal && cal.project_id || 0 ) + '</select></label>' +
-			'<label>Provider<select name="provider">' + selectOptions( state.meta.calendar_providers, cal && cal.provider || 'google' ) + '</select></label>' +
-			'<label>Google calendar ID<select name="google_calendar_id">' + googleOptions + '</select></label>' +
-			'<label><input type="checkbox" name="sync_enabled"' + ( ! cal || cal.sync_enabled ? ' checked' : '' ) + '> Enable Google sync for this project</label>' +
-			'<label><input type="checkbox" name="ics_enabled"' + ( ! cal || cal.ics_enabled ? ' checked' : '' ) + '> Enable ICS export</label>' +
-			'<div class="fwpp-modal__actions"><button type="button" class="button fwpp-cancel">Cancel</button><button type="submit" class="button button-primary">Save</button></div></form>',
-			function ( f ) {
-				api( 'calendars', {
-					method: 'POST',
-					body: {
-						id: cal ? cal.id : '',
-						label: f.label.value,
-						project_id: parseInt( f.project_id.value, 10 ) || 0,
-						provider: f.provider.value,
-						google_calendar_id: f.google_calendar_id.value,
-						sync_enabled: f.sync_enabled.checked,
-						ics_enabled: f.ics_enabled.checked,
-					},
-				} ).then( refresh ).then( closeModal );
-			}
-		);
-	}
-
-	function loadGoogleData() {
-		return api( 'google/settings' ).then( function ( settings ) {
-			state.googleSettings = settings;
-			if ( settings.connected ) {
-				return api( 'google/calendar-list' ).then( function ( list ) {
-					state.googleCalendars = list || [];
-				} ).catch( function () {
-					state.googleCalendars = [];
-				} );
-			}
-			state.googleCalendars = [];
-		} );
-	}
-
 	function renderPage() {
 		var page = fwppPlanner.page;
 		if ( page === 'fwpp-planner' ) {
@@ -1437,20 +1647,11 @@
 		if ( page === 'fwpp-insights' ) {
 			renderInsights();
 		}
-		if ( page === 'fwpp-calendars' ) {
-			loadGoogleData().then( renderCalendars );
-			return;
-		}
 	}
 
 	document.addEventListener( 'DOMContentLoaded', function () {
 		loadAll()
-			.then( function () {
-				if ( fwppPlanner.page === 'fwpp-calendars' ) {
-					return loadGoogleData().then( renderCalendars );
-				}
-				renderPage();
-			} )
+			.then( renderPage )
 			.catch( function () {
 				// Replace the loading placeholders so the page does not look stuck.
 				document.querySelectorAll( '.fwpp-skeleton' ).forEach( function ( el ) {

@@ -29,11 +29,9 @@ final class Plugin {
 		require_once FWPP_PATH . 'includes/class-social-calendar.php';
 		require_once FWPP_PATH . 'includes/class-abilities.php';
 		require_once FWPP_PATH . 'includes/class-plan-meta.php';
+		require_once FWPP_PATH . 'includes/class-social-metrics.php';
 		require_once FWPP_PATH . 'includes/class-item-meta.php';
 		require_once FWPP_PATH . 'includes/class-series-stats.php';
-		require_once FWPP_PATH . 'includes/class-calendars.php';
-		require_once FWPP_PATH . 'includes/class-google-sync.php';
-		require_once FWPP_PATH . 'includes/class-item-sync.php';
 		require_once FWPP_PATH . 'includes/class-rest-api.php';
 		require_once FWPP_PATH . 'includes/class-insights.php';
 		require_once FWPP_PATH . 'includes/class-gaps.php';
@@ -48,6 +46,7 @@ final class Plugin {
 		add_action( 'init', array( Post_Types::class, 'register' ) );
 
 		Metrics::boot();
+		Social_Metrics::boot();
 		Products::boot();
 		Abilities::boot();
 		Rest_API::boot();
@@ -57,10 +56,8 @@ final class Plugin {
 		Swimlanes::boot();
 		Swimlane_Fields::boot();
 		Admin::boot();
-		Item_Sync::boot();
-		add_action( 'admin_init', array( Google_Sync::class, 'handle_oauth_callback' ), 5 );
-
 		add_action( 'admin_init', array( self::class, 'maybe_upgrade' ) );
+		add_action( 'admin_init', array( self::class, 'remove_calendars' ) );
 	}
 
 	public static function maybe_upgrade(): void {
@@ -121,20 +118,23 @@ final class Plugin {
 			}
 		}
 
-		if ( empty( Calendars::all() ) ) {
-			Calendars::save(
-				array(
-					'label'       => 'Default — Google Calendar',
-					'provider'    => 'google',
-					'project_id'  => $project_id,
-					'ics_enabled' => true,
-				)
-			);
-		}
-
-		Rest_API::register_ics_endpoints();
-		flush_rewrite_rules( false );
 		update_option( 'fwpp_arch_v2', 1, false );
+	}
+
+	/**
+	 * Calendars (Google sync, ICS feeds) were removed in 0.11.0: drop their stored settings once.
+	 */
+	public static function remove_calendars(): void {
+		if ( get_option( 'fwpp_calendars_removed' ) ) {
+			return;
+		}
+		foreach ( array( 'fwpp_calendars', 'fwpp_google_settings', 'fwpp_google_tokens' ) as $option ) {
+			delete_option( $option );
+		}
+		delete_post_meta_by_key( '_fwpp_google_event_id' );
+		delete_post_meta_by_key( '_fwpp_google_calendar_id' );
+		flush_rewrite_rules( false );
+		update_option( 'fwpp_calendars_removed', 1, false );
 	}
 
 	public function activate(): void {
@@ -146,12 +146,7 @@ final class Plugin {
 		require_once FWPP_PATH . 'includes/class-plan-meta.php';
 		require_once FWPP_PATH . 'includes/class-item-meta.php';
 		require_once FWPP_PATH . 'includes/class-series-stats.php';
-		require_once FWPP_PATH . 'includes/class-calendars.php';
-		require_once FWPP_PATH . 'includes/class-rest-api.php';
-
 		Post_Types::register();
-		Rest_API::register_ics_endpoints();
-		flush_rewrite_rules();
 		$this->maybe_seed_demo();
 	}
 
@@ -197,17 +192,6 @@ final class Plugin {
 				)
 			);
 		}
-
-		Calendars::save(
-			array(
-				'label'              => '4wp.dev — Google Calendar',
-				'provider'           => 'google',
-				'project_id'         => (int) $project_id,
-				'ics_enabled'        => true,
-				'sync_enabled'       => true,
-				'google_calendar_id' => 'primary',
-			)
-		);
 
 		$tomorrow = gmdate( 'Y-m-d', strtotime( '+1 day' ) );
 
