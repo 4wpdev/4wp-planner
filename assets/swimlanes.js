@@ -342,8 +342,73 @@
 			} );
 		};
 
+		// Check the Google index of a page now: Search Console URL inspection through 4WP SEO Helper.
+		var check = function ( button ) {
+			var id = button.dataset.check;
+			var all = function ( selector, fn ) {
+				document.querySelectorAll( selector ).forEach( fn );
+			};
+			var day = function ( value ) {
+				var at = value ? new Date( value ) : null;
+				return at && ! isNaN( at ) ? ( '0' + at.getDate() ).slice( -2 ) + '.' + ( '0' + ( at.getMonth() + 1 ) ).slice( -2 ) + '.' + at.getFullYear() : '—';
+			};
+			var done = function ( state, text, crawled ) {
+				all( '[data-check="' + id + '"]', function ( el ) {
+					el.disabled = false;
+					el.classList.remove( 'is-busy' );
+				} );
+				all( '[data-index-of="' + id + '"]', function ( el ) {
+					el.textContent = text;
+					el.title = text;
+					el.classList.toggle( 'is-failed', 'error' === state );
+				} );
+				if ( 'error' === state ) {
+					wp.a11y.speak( text, 'assertive' );
+					return;
+				}
+				all( '[data-crawled-of="' + id + '"]', function ( el ) {
+					el.textContent = day( crawled );
+					el.title = el.textContent;
+				} );
+				all( '[data-index-dot="' + id + '"]', function ( el ) {
+					el.classList.remove( 'is-good', 'is-failed', 'is-scheduled' );
+					el.classList.add( 'is-' + state );
+					var lines = ( el.dataset.tip || '' ).split( '\n' );
+					lines[ 0 ] = text;
+					el.dataset.tip = lines.join( '\n' );
+					el.setAttribute( 'aria-label', el.dataset.tip );
+				} );
+				wp.a11y.speak( text, 'polite' );
+			};
+			all( '[data-check="' + id + '"]', function ( el ) {
+				el.disabled = true;
+				el.classList.add( 'is-busy' );
+			} );
+			window.fetch( fwppSwimlanes.check + ( fwppSwimlanes.check.indexOf( '?' ) < 0 ? '?' : '&' ) + 'inspect=1&post_id=' + Number( id ), {
+				headers: { 'X-WP-Nonce': fwppSwimlanes.nonce }
+			} ).then( function ( res ) {
+				return res.json();
+			} ).then( function ( data ) {
+				var found = data.inspect || {};
+				var text = ( found.coverage || '' ) + ' ' + ( found.verdict || '' );
+				if ( ! data.ready || ( found.error && ! found.coverage && ! found.verdict ) ) {
+					done( 'error', found.error || data.message || fwppSwimlanes.noCheck, '' );
+					return;
+				}
+				var state = ! text.trim() ? 'scheduled' : ( /indexed/i.test( text ) && ! /not indexed|excluded/i.test( text ) ? 'good' : 'failed' );
+				done( state, fwppSwimlanes.index[ state ] + ( 'failed' === state && found.coverage ? ': ' + found.coverage : '' ), found.lastCrawl );
+			} ).catch( function () {
+				done( 'error', fwppSwimlanes.noCheck, '' );
+			} );
+		};
+
 		// A click pins; the page opens from the tooltip or with Ctrl / Cmd + click.
 		document.addEventListener( 'click', function ( e ) {
+			var checker = e.target.closest( '[data-check]' );
+			if ( checker ) {
+				check( checker );
+				return;
+			}
 			var button = e.target.closest( '[data-send]' );
 			if ( button ) {
 				send( button );

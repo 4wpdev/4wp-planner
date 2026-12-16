@@ -89,6 +89,11 @@ tr:focus-within .fwpp-sl-tools { display: flex; }
 .fwpp-sl-send .button.is-sent::before { content: "✓ "; color: #007017; }
 .fwpp-sl-send .button.is-failed::before { content: "✗ "; color: #b32d2e; }
 .fwpp-sl-send .button.is-busy { cursor: wait; }
+.fwpp-sl-tip dd.fwpp-sl-check { display: flex; gap: 8px; align-items: baseline; }
+.fwpp-sl-check span { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.fwpp-sl-check span.is-failed { color: #b32d2e; }
+.fwpp-sl-check .button-link { flex: none; margin-left: auto; font-size: 12px; }
+.fwpp-sl-check .button-link.is-busy { cursor: wait; opacity: 0.5; }
 .fwpp-sl-in { flex: none; margin-left: auto; color: var(--sl-blue); font-size: 12px; font-variant-numeric: tabular-nums; cursor: default; }
 .fwpp-sl-tools + .fwpp-sl-in { margin-left: 0; }
 tr:not(:hover, :focus-within) .fwpp-sl-tools + .fwpp-sl-in { margin-left: auto; }

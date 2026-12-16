@@ -27,6 +27,11 @@ final class Swimlane_Seo {
 		return class_exists( self::INDEXING ) && class_exists( self::HISTORY );
 	}
 
+	/** Live check of the Google index from the card: 4WP SEO Helper → Search Console, published pages only. */
+	public static function can_check( int $post_id ): bool {
+		return self::available() && current_user_can( 'manage_options' ) && 'publish' === get_post_status( $post_id );
+	}
+
 	/**
 	 * @return array<string, mixed>
 	 */

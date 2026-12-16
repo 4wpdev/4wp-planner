@@ -33,6 +33,13 @@ final class Swimlanes_Screen {
 				'saved'   => __( 'Order saved', '4wp-planner' ),
 				'unsaved' => __( 'The order was not saved', '4wp-planner' ),
 				'send'    => esc_url_raw( rest_url( 'forwp-seo/v1/index-submit' ) ),
+				'check'   => esc_url_raw( rest_url( 'forwp-seo/v1/gsc/post-index' ) ),
+				'index'   => array(
+					'good'      => __( 'Indexed', '4wp-planner' ),
+					'failed'    => __( 'Not indexed', '4wp-planner' ),
+					'scheduled' => __( 'Not checked', '4wp-planner' ),
+				),
+				'noCheck' => __( 'Not checked: no answer from the site', '4wp-planner' ),
 				'failed'  => __( 'Not sent: no answer from the site', '4wp-planner' ),
 				'engines' => array(
 					'google'   => 'Google',
@@ -245,7 +252,7 @@ final class Swimlanes_Screen {
 				echo '<td class="fwpp-sl-lane' . ( $i < $reach ? ' is-line' : ( $i === $reach ? ' is-line is-end' : '' ) ) . '">' . ( isset( $row['cells'][ $key ] ) ? self::dot( $row['cells'][ $key ], $labels[ $key ], $m['date'], self::target( $m, $key ) ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in dot().
 			}
 			if ( $seo ) {
-				echo '<td class="fwpp-sl-lane is-seo">' . ( $row['origin'] ? self::index_dot( $m['seo'] ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				echo '<td class="fwpp-sl-lane is-seo">' . ( $row['origin'] ? self::index_dot( $m['seo'], (int) $m['id'] ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				echo '<td class="is-seo fwpp-sl-position">' . ( $row['origin'] ? self::position( $m['seo'] ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				echo '<td class="fwpp-sl-words">' . ( $row['origin'] ? self::words( $m ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
@@ -407,8 +414,8 @@ final class Swimlanes_Screen {
 	/**
 	 * @param array<string, mixed> $seo SEO state.
 	 */
-	private static function index_dot( array $seo ): string {
-		return self::plain_dot( null === $seo['indexed'] ? 'scheduled' : ( $seo['indexed'] ? 'good' : 'failed' ), self::index_text( $seo ) );
+	private static function index_dot( array $seo, int $id ): string {
+		return self::plain_dot( null === $seo['indexed'] ? 'scheduled' : ( $seo['indexed'] ? 'good' : 'failed' ), self::index_text( $seo ), ' data-index-dot="' . $id . '"' );
 	}
 
 	/**
@@ -482,18 +489,24 @@ final class Swimlanes_Screen {
 		$rows = array(
 			array( __( 'On the site', '4wp-planner' ), trim( ( 'publish' === $m['status'] ? '' : self::status_label( $m['status'] ) . ' ' ) . self::date( $m['date'] ) ) ),
 			array( __( 'Leads to', '4wp-planner' ), isset( $m['promotes']['default'] ) ? Swimlanes::title( $m['promotes']['default'] ) : '' ),
-			array( __( 'Google index', '4wp-planner' ), null === $seo['indexed'] ? __( 'Not checked', '4wp-planner' ) : ( $seo['indexed'] ? __( 'Indexed', '4wp-planner' ) : __( 'Not indexed', '4wp-planner' ) . ( '' !== $seo['coverage'] ? ': ' . $seo['coverage'] : '' ) ) ),
+			'index'   => array( __( 'Google index', '4wp-planner' ), null === $seo['indexed'] ? __( 'Not checked', '4wp-planner' ) : ( $seo['indexed'] ? __( 'Indexed', '4wp-planner' ) : __( 'Not indexed', '4wp-planner' ) . ( '' !== $seo['coverage'] ? ': ' . $seo['coverage'] : '' ) ) ),
 			array( __( 'Sent to index', '4wp-planner' ), self::date( $seo['sent'] ) ),
-			array( __( 'Google crawled', '4wp-planner' ), self::date( $seo['crawled'] ) ),
+			'crawled' => array( __( 'Google crawled', '4wp-planner' ), self::date( $seo['crawled'] ) ),
 			array( __( 'Page position', '4wp-planner' ), null === $seo['position'] ? '' : self::number( $seo['position'] ) . ' · ' . self::traffic( $seo ) ),
 			array( __( 'Views', '4wp-planner' ), null === $seo['views'] ? '' : (string) $seo['views'] ),
 			array( __( 'Enrolled', '4wp-planner' ), null === $seo['enrolled'] ? '' : (string) $seo['enrolled'] ),
 		);
 
 		echo '<div data-card-of="' . (int) $m['id'] . '"><p class="fwpp-sl-card-title"><small>' . esc_html( $m['label'] ) . '</small><strong>' . esc_html( $m['title'] ) . '</strong></p><dl>';
-		foreach ( $rows as $row ) {
+		$check = Swimlane_Seo::can_check( (int) $m['id'] );
+		foreach ( $rows as $key => $row ) {
 			$value = '' !== $row[1] ? $row[1] : $none;
-			echo '<dt>' . esc_html( $row[0] ) . '</dt><dd title="' . esc_attr( $value ) . '">' . esc_html( $value ) . '</dd>';
+			$attr  = is_string( $key ) ? ' data-' . $key . '-of="' . (int) $m['id'] . '"' : '';
+			if ( 'index' === $key && $check ) {
+				echo '<dt>' . esc_html( $row[0] ) . '</dt><dd class="fwpp-sl-check"><span' . $attr . ' title="' . esc_attr( $value ) . '">' . esc_html( $value ) . '</span><button type="button" class="button-link" data-check="' . (int) $m['id'] . '">' . esc_html__( 'Check', '4wp-planner' ) . '</button></dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $attr is built from a key and an int.
+				continue;
+			}
+			echo '<dt>' . esc_html( $row[0] ) . '</dt><dd' . $attr . ' title="' . esc_attr( $value ) . '">' . esc_html( $value ) . '</dd>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $attr is built from a key and an int.
 		}
 		echo '</dl>';
 		if ( $m['senders'] ) {
