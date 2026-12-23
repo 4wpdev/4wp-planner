@@ -93,8 +93,8 @@
 		board.querySelectorAll( 'tr.is-later' ).forEach( function ( row ) {
 			var id = row.dataset.material;
 			var from = board.querySelector( 'tr.is-origin[data-material="' + id + '"] .fwpp-sl-source' );
-			if ( ! from ) {
-				return;
+			if ( ! from || ! row.offsetParent || ! from.offsetParent ) {
+				return; // Not on the board or filtered out.
 			}
 			var a = from.getBoundingClientRect();
 			row.querySelectorAll( '.fwpp-sl-lane .fwpp-sl-dot' ).forEach( function ( dot ) {
@@ -115,7 +115,7 @@
 		svg.insertAdjacentHTML( 'afterbegin', '<defs><marker id="fwpp-sl-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z"/></marker></defs>' );
 		board.querySelectorAll( '[data-promotes]' ).forEach( function ( dot ) {
 			var to = board.querySelector( 'tr.is-origin[data-material="' + dot.dataset.promotes + '"]' );
-			if ( ! to ) {
+			if ( ! to || ! to.offsetParent || ! dot.offsetParent ) {
 				return;
 			}
 			var a = to.querySelector( '.fwpp-sl-source' ).getBoundingClientRect();
@@ -171,10 +171,17 @@
 		// Content: the card of a material or the lines of a dot; the last row is links and the pin hint.
 		var fill = function ( el ) {
 			var foot;
+			// The dot of the Google index: keywords on hover, the whole card when pinned.
+			var id = el.dataset.card || ( pinned === el && el.dataset.indexDot );
 			tip.textContent = '';
-			tip.classList.toggle( 'is-card', !! el.dataset.card );
-			if ( el.dataset.card ) {
-				var card = document.querySelector( '[data-card-of="' + el.dataset.card + '"]' ).cloneNode( true );
+			tip.classList.toggle( 'is-card', !! id );
+			tip.classList.toggle( 'is-name', 'TH' === el.tagName );
+			if ( 'TH' === el.tagName ) {
+				tip.textContent = el.dataset.tip;
+				return;
+			}
+			if ( id ) {
+				var card = document.querySelector( '[data-card-of="' + id + '"]' ).cloneNode( true );
 				tip.append.apply( tip, Array.from( card.childNodes ) );
 				foot = tip.querySelector( '.fwpp-sl-foot' );
 			} else {
@@ -374,7 +381,7 @@
 					el.classList.remove( 'is-good', 'is-failed', 'is-scheduled' );
 					el.classList.add( 'is-' + state );
 					var lines = ( el.dataset.tip || '' ).split( '\n' );
-					lines[ 0 ] = text;
+					lines[ lines.length - 1 ] = text;
 					el.dataset.tip = lines.join( '\n' );
 					el.setAttribute( 'aria-label', el.dataset.tip );
 				} );
@@ -417,7 +424,7 @@
 			if ( tip.contains( e.target ) || e.ctrlKey || e.metaKey || e.shiftKey ) {
 				return;
 			}
-			var el = board.contains( e.target ) ? e.target.closest( '[data-tip], [data-card]' ) : null;
+			var el = board.contains( e.target ) ? e.target.closest( 'td [data-tip], [data-card]' ) : null;
 			if ( ! el ) {
 				if ( pinned ) {
 					unpin();
@@ -453,6 +460,51 @@
 				place( pinned );
 			}
 		} ).observe( board );
+	}
+
+	// All, published or planned materials: remembered in this browser.
+	var filters = document.querySelectorAll( '.fwpp-sl-filter button' );
+	if ( board && filters.length ) {
+		var setFilter = function ( value ) {
+			board.classList.toggle( 'is-published-only', 'published' === value );
+			board.classList.toggle( 'is-planned-only', 'planned' === value );
+			filters.forEach( function ( button ) {
+				button.setAttribute( 'aria-pressed', String( button.dataset.filter === value ) );
+			} );
+			drawPaths();
+		};
+		filters.forEach( function ( button ) {
+			button.addEventListener( 'click', function () {
+				setFilter( button.dataset.filter );
+				try {
+					window.localStorage.setItem( 'fwppSwimlaneFilter', button.dataset.filter );
+				} catch ( err ) {} // Storage may be off: the filter still works.
+			} );
+		} );
+		try {
+			setFilter( window.localStorage.getItem( 'fwppSwimlaneFilter' ) || '' );
+		} catch ( err ) {}
+	}
+
+	// Page position and focus keyword: folded or not, remembered in this browser.
+	var fold = document.querySelector( '.fwpp-sl-fold' );
+	if ( board && fold ) {
+		var setFold = function ( on ) {
+			board.parentNode.classList.toggle( 'is-folded', on );
+			fold.setAttribute( 'aria-expanded', String( ! on ) );
+			fold.setAttribute( 'aria-label', on ? fold.dataset.show : fold.dataset.hide );
+			drawPaths();
+		};
+		fold.addEventListener( 'click', function () {
+			var on = ! board.parentNode.classList.contains( 'is-folded' );
+			setFold( on );
+			try {
+				window.localStorage.setItem( 'fwppSwimlaneFold', on ? '1' : '' );
+			} catch ( err ) {} // Storage may be off: the button still works.
+		} );
+		try {
+			setFold( '1' === window.localStorage.getItem( 'fwppSwimlaneFold' ) );
+		} catch ( err ) {}
 	}
 
 	// WordPress adds a product without a reload and clears only visible text fields: clear the rest.

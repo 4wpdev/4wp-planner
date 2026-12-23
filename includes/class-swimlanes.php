@@ -347,7 +347,7 @@ final class Swimlanes {
 	 */
 	private static function source( int $post_id ): array {
 		$url = (string) get_post_meta( $post_id, 'source_url', true );
-		$id  = '' !== $url ? url_to_postid( $url ) : 0;
+		$id  = '' !== $url ? url_to_postid( Swimlane_Seo::site_url( $url ) ) : 0;
 		return $id && $id !== $post_id ? array( 'default' => $id ) : array();
 	}
 

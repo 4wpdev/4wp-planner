@@ -14,6 +14,8 @@ defined( 'ABSPATH' ) || exit;
 final class Swimlanes_Screen {
 
 	public static function enqueue(): void {
+		$css = 'assets/campaign.css';
+		wp_enqueue_style( 'fwpp-campaign', FWPP_URL . $css, array( 'fwpp-swimlanes' ), FWPP_VERSION . '.' . filemtime( FWPP_PATH . $css ) );
 		foreach ( array( 'css', 'js' ) as $ext ) {
 			$file = 'assets/swimlanes.' . $ext;
 			$ver  = FWPP_VERSION . '.' . filemtime( FWPP_PATH . $file );
@@ -53,6 +55,26 @@ final class Swimlanes_Screen {
 				'open'    => __( 'Open publication', '4wp-planner' ),
 				'pin'     => __( 'Click to pin', '4wp-planner' ),
 				'close'   => __( 'Close', '4wp-planner' ),
+			)
+		);
+		self::enqueue_campaign();
+	}
+
+	/** Editing of the plan: only where the hub is on disk. */
+	private static function enqueue_campaign(): void {
+		if ( ! Campaign_Dates::can_edit() ) {
+			return;
+		}
+		$js = 'assets/campaign.js';
+		wp_enqueue_script( 'fwpp-campaign', FWPP_URL . $js, array( 'fwpp-swimlanes' ), FWPP_VERSION . '.' . filemtime( FWPP_PATH . $js ), true );
+		wp_localize_script(
+			'fwpp-campaign',
+			'fwppCampaign',
+			array(
+				'url'    => esc_url_raw( rest_url( 'fwpp/v1/campaign/date' ) ),
+				'create' => esc_url_raw( rest_url( 'fwpp/v1/campaign/material' ) ),
+				'saved'  => __( 'Saved in WordPress and in the hub folder.', '4wp-planner' ),
+				'failed' => __( 'Not saved.', '4wp-planner' ),
 			)
 		);
 	}
@@ -153,8 +175,8 @@ final class Swimlanes_Screen {
 	/* ---------- One swimlane ---------- */
 
 	private static function single( WP_Term $term ): void {
-		$materials = Swimlanes::materials( $term->term_id );
-		$can_edit  = current_user_can( 'manage_categories' );
+		$can_edit = current_user_can( 'manage_categories' );
+		$campaign = Campaign::get( $term );
 
 		echo '<p class="fwpp-sl-back"><a href="' . esc_url( Swimlanes::url() ) . '">← ' . esc_html__( 'All swimlanes', '4wp-planner' ) . '</a></p>';
 		echo '<h1 class="wp-heading-inline">' . esc_html( $term->name ) . '</h1> ';
@@ -165,6 +187,28 @@ final class Swimlanes_Screen {
 		if ( '' !== $term->description ) {
 			echo '<p class="description">' . esc_html( $term->description ) . '</p>';
 		}
+		$materials = Swimlanes::materials( $term->term_id );
+		$planned   = array();
+		if ( $campaign ) {
+			$dates = Campaign::planned( $campaign );
+			$live  = array();
+			foreach ( $materials as $m ) {
+				if ( isset( $dates[ $m['id'] ] ) ) {
+					// Not on the site: the date is from the plan, there is nothing to send to search engines.
+					$planned[] = array(
+						'date'    => $dates[ $m['id'] ],
+						'senders' => array(),
+						'planned' => true,
+					) + $m;
+				} else {
+					$live[] = $m;
+				}
+			}
+			$materials = $live;
+			if ( Campaign_Screen::render( $term, $campaign, $materials ) ) {
+				return;
+			}
+		}
 		if ( ! Swimlanes::platforms() ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html__( '4WP Social is not active: platforms are not shown.', '4wp-planner' ) . '</p></div>';
 		}
@@ -172,8 +216,8 @@ final class Swimlanes_Screen {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html__( '4WP SEO Helper is not active: SEO data is not shown.', '4wp-planner' ) . '</p></div>';
 		}
 
-		if ( $materials ) {
-			self::board( $materials );
+		if ( $materials || $planned ) {
+			self::board( $materials, $planned, null !== $campaign );
 		} else {
 			echo '<div class="fwpp-panel"><p>' . esc_html__( 'No materials yet. Add them on the product edit screen.', '4wp-planner' ) . '</p></div>';
 		}
@@ -188,28 +232,31 @@ final class Swimlanes_Screen {
 	/**
 	 * The board: time goes down, the site is the first lane, platforms follow it. Details are in tooltips.
 	 *
-	 * @param array<int, array<string, mixed>> $materials Materials.
+	 * @param array<int, array<string, mixed>> $materials Materials on the site: all totals are for them.
+	 * @param array<int, array<string, mixed>> $planned   Materials of the plan.
+	 * @param bool                             $carded    Platform totals are already on the campaign card.
 	 */
-	private static function board( array $materials ): void {
+	private static function board( array $materials, array $planned, bool $carded ): void {
 		$coverage = Swimlanes::coverage( $materials );
 		$labels   = array_intersect_key( Swimlanes::platforms(), $coverage );
 		$icons    = Gaps::icons( array_keys( $coverage ) );
-		$types    = Gaps::type_icons( array_unique( array_column( $materials, 'type' ) ) );
+		$all      = array_merge( $materials, $planned );
+		$types    = Gaps::type_icons( array_unique( array_column( $all, 'type' ) ) );
 		$seo      = Swimlane_Seo::available();
 		$keys     = array_keys( $labels );
 
-		self::summary( $materials, $coverage );
+		self::summary( $materials, $coverage, $carded, count( $planned ) );
 
-		echo '<div class="fwpp-sl-scroll" tabindex="0" role="region" aria-label="' . esc_attr__( 'Swimlane', '4wp-planner' ) . '"><table class="fwpp-sl-board"><thead><tr><td class="fwpp-sl-date"></td><th scope="col" class="fwpp-sl-source">' . esc_html__( 'Source: site', '4wp-planner' ) . '</th>';
+		echo '<div class="fwpp-sl-scroll" id="fwpp-sl-board" tabindex="0" role="region" aria-label="' . esc_attr__( 'Swimlane', '4wp-planner' ) . '"><table class="fwpp-sl-board"><thead><tr><td class="fwpp-sl-date"></td><th scope="col" class="fwpp-sl-source">' . esc_html__( 'Source: site', '4wp-planner' ) . '</th>';
 		foreach ( $labels as $key => $label ) {
-			echo '<th scope="col"><span class="fwpp-gaps__icon">' . ( $icons[ $key ] ?? '' ) . '</span>' . esc_html( $label ) . '<small>' . (int) $coverage[ $key ]['published'] . '/' . (int) $coverage[ $key ]['total'] . '</small></th>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Icon markup of 4WP Social.
+			echo '<th scope="col" data-tip="' . esc_attr( $label ) . '"><span class="fwpp-gaps__icon">' . ( $icons[ $key ] ?? '' ) . '</span><span class="screen-reader-text">' . esc_html( $label ) . '</span><small>' . (int) $coverage[ $key ]['published'] . '/' . (int) $coverage[ $key ]['total'] . '</small></th>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Icon markup of 4WP Social.
 		}
 		if ( $seo ) {
-			echo '<th scope="col" class="is-seo">' . esc_html__( 'Google index', '4wp-planner' ) . '</th><th scope="col" class="is-seo">' . esc_html__( 'Page position', '4wp-planner' ) . '</th><th scope="col" class="fwpp-sl-words">' . esc_html__( 'Focus keyword', '4wp-planner' ) . '<small>' . esc_html__( 'position', '4wp-planner' ) . '</small></th>';
+			echo '<th scope="col" class="is-seo" data-tip="' . esc_attr__( 'Google index', '4wp-planner' ) . '"><span class="fwpp-gaps__icon"><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.2z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.6-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.5 2.1-5.7 0-10.6-3.9-12.3-9.1H4.3v5.7C8 41.1 15.4 46 24 46z"/><path fill="#FBBC05" d="M11.7 28.2c-.4-1.3-.7-2.7-.7-4.2s.3-2.9.7-4.2v-5.7H4.3C2.8 17.1 2 20.4 2 24s.8 6.9 2.3 9.9l7.4-5.7z"/><path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.4 2 8 6.9 4.3 14.1l7.4 5.7c1.7-5.2 6.6-9.1 12.3-9.1z"/></svg></span><span class="screen-reader-text">' . esc_html__( 'Google index', '4wp-planner' ) . '</span></th><th scope="col" class="is-seo fwpp-sl-position">' . esc_html__( 'Page position', '4wp-planner' ) . '</th><th scope="col" class="fwpp-sl-words"><span class="fwpp-sl-head">' . esc_html__( 'Focus keyword', '4wp-planner' ) . '<small>' . esc_html__( 'position', '4wp-planner' ) . '</small></span><button type="button" class="fwpp-sl-fold" aria-expanded="true" aria-controls="fwpp-sl-board" aria-label="' . esc_attr__( 'Hide positions', '4wp-planner' ) . '" data-hide="' . esc_attr__( 'Hide positions', '4wp-planner' ) . '" data-show="' . esc_attr__( 'Show positions', '4wp-planner' ) . '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect class="is-frame" x="3" y="4.5" width="18" height="15" rx="3"/><path class="is-side" d="M16 4.5v15"/><path class="is-arrow" d="M8 9l3 3-3 3"/></svg></button></th>';
 		}
 		echo '</tr></thead><tbody>';
 
-		$rows  = Swimlanes::timeline( $materials );
+		$rows  = Swimlanes::timeline( $all );
 		$leads = array();
 		foreach ( $rows as $row ) {
 			foreach ( $row['cells'] as $key => $cell ) {
@@ -220,16 +267,28 @@ final class Swimlanes_Screen {
 			}
 		}
 
-		$day = null;
+		$day   = null;
+		$group = null;
+		$now   = $planned ? current_time( 'Y-m-d' ) : '';
 		foreach ( $rows as $row ) {
-			$m      = $row['material'];
+			$m    = $row['material'];
+			$plan = ! empty( $m['planned'] );
+			if ( '' !== $now && ( '' === $row['date'] || $row['date'] > $now ) ) {
+				echo '<tr class="fwpp-sl-today"><th scope="row" colspan="' . ( 2 + count( $keys ) + ( $seo ? 3 : 0 ) ) . '"><span>' . esc_html__( 'Today', '4wp-planner' ) . ' ' . esc_html( self::short_date( $now ) ) . '</span></th></tr>';
+				$now = '';
+			}
+			// Each group keeps its own dates, so they stay when the other one is filtered out.
+			if ( $plan !== $group ) {
+				$day   = null;
+				$group = $plan;
+			}
 			$icon   = 'lms_module' === $m['type'] ? 'dashicons-list-view' : $types[ $m['type'] ]['icon'];
-			$class  = ( $row['date'] !== $day ? 'is-day ' : '' ) . ( $row['origin'] ? 'is-origin' : 'is-later' );
+			$class  = ( $row['date'] !== $day ? 'is-day ' : '' ) . ( $row['origin'] ? 'is-origin' : 'is-later' ) . ( $plan ? ' is-planned' : '' );
 
 			echo '<tr class="' . esc_attr( $class ) . '" data-material="' . esc_attr( (string) $m['id'] ) . '"><th scope="row" class="fwpp-sl-date">' . ( $row['date'] !== $day ? esc_html( '' !== $row['date'] ? self::short_date( $row['date'] ) : __( 'No date', '4wp-planner' ) ) : '<span class="screen-reader-text">' . esc_html( self::date( $row['date'] ) ) . '</span>' ) . '</th>';
 			$day = $row['date'];
 
-			echo '<td class="fwpp-sl-source"><div><i class="fwpp-sl-dot is-' . ( $row['origin'] ? 'site' : 'echo' ) . '"></i><span class="dashicons ' . esc_attr( $icon ) . '" aria-hidden="true"></span>';
+			echo '<td class="fwpp-sl-source"><div><i class="fwpp-sl-dot is-' . ( $row['origin'] && ! $plan ? 'site' : 'echo' ) . '"></i><span class="dashicons ' . esc_attr( $icon ) . '" aria-hidden="true"></span>';
 			echo '<a href="' . esc_url( $m['url'] ) . '" target="_blank" rel="noopener" data-card="' . (int) $m['id'] . '"><b>' . esc_html( $row['origin'] ? $m['label'] : __( 'Repost', '4wp-planner' ) ) . '</b> ' . esc_html( $m['title'] ) . '</a>';
 			if ( $row['origin'] && '' !== $m['edit'] ) {
 				echo '<span class="fwpp-sl-tools"><a href="' . esc_url( $m['url'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr__( 'View material', '4wp-planner' ) . '" title="' . esc_attr__( 'View material', '4wp-planner' ) . '"><span class="dashicons dashicons-visibility"></span></a><a href="' . esc_url( $m['edit'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr__( 'Edit material', '4wp-planner' ) . '" title="' . esc_attr__( 'Edit material', '4wp-planner' ) . '"><span class="dashicons dashicons-edit"></span></a>' . self::send_button( $m ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in send_button().
@@ -252,7 +311,7 @@ final class Swimlanes_Screen {
 				echo '<td class="fwpp-sl-lane' . ( $i < $reach ? ' is-line' : ( $i === $reach ? ' is-line is-end' : '' ) ) . '">' . ( isset( $row['cells'][ $key ] ) ? self::dot( $row['cells'][ $key ], $labels[ $key ], $m['date'], self::target( $m, $key ) ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in dot().
 			}
 			if ( $seo ) {
-				echo '<td class="fwpp-sl-lane is-seo">' . ( $row['origin'] ? self::index_dot( $m['seo'], (int) $m['id'] ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				echo '<td class="fwpp-sl-lane is-seo">' . ( $row['origin'] ? self::index_dot( $m ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				echo '<td class="is-seo fwpp-sl-position">' . ( $row['origin'] ? self::position( $m['seo'] ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				echo '<td class="fwpp-sl-words">' . ( $row['origin'] ? self::words( $m ) : '' ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
@@ -261,7 +320,7 @@ final class Swimlanes_Screen {
 		echo '</tbody></table></div>';
 
 		echo '<div class="fwpp-sl-cards" hidden>';
-		foreach ( $materials as $m ) {
+		foreach ( $all as $m ) {
 			self::card( $m );
 		}
 		echo '</div>';
@@ -320,8 +379,10 @@ final class Swimlanes_Screen {
 	/**
 	 * @param array<int, array<string, mixed>>                 $materials Materials.
 	 * @param array<string, array{published: int, total: int}> $coverage  Coverage.
+	 * @param bool                                             $carded    Without platform totals.
+	 * @param int                                              $planned   Number of planned materials: with them there is a filter.
 	 */
-	private static function summary( array $materials, array $coverage ): void {
+	private static function summary( array $materials, array $coverage, bool $carded, int $planned ): void {
 		$waiting  = 0;
 		$indexed  = 0;
 		$enrolled = null;
@@ -337,6 +398,9 @@ final class Swimlanes_Screen {
 			array( array_sum( array_column( $coverage, 'published' ) ) . '/' . array_sum( array_column( $coverage, 'total' ) ), __( 'on platforms', '4wp-planner' ) ),
 			array( $waiting, __( 'waiting for you', '4wp-planner' ) ),
 		);
+		if ( $carded ) {
+			$items = array_slice( $items, 0, 1 );
+		}
 		if ( Swimlane_Seo::available() ) {
 			$items[] = array( $indexed . '/' . count( $materials ), __( 'indexed', '4wp-planner' ) );
 		}
@@ -346,11 +410,23 @@ final class Swimlanes_Screen {
 		if ( null !== $enrolled ) {
 			$items[] = array( $enrolled, __( 'enrolled', '4wp-planner' ) );
 		}
-		echo '<p class="fwpp-sl-summary">';
+		echo '<div class="fwpp-sl-summary">';
 		foreach ( $items as $item ) {
 			echo '<span><strong>' . esc_html( (string) $item[0] ) . '</strong> ' . esc_html( $item[1] ) . '</span>';
 		}
-		echo '</p>';
+		if ( $planned ) {
+			$filters = array(
+				''          => array( __( 'All', '4wp-planner' ), count( $materials ) + $planned ),
+				'published' => array( __( 'Published', '4wp-planner' ), count( $materials ) ),
+				'planned'   => array( __( 'Planned', '4wp-planner' ), $planned ),
+			);
+			echo '<div class="fwpp-sl-filter" role="group" aria-label="' . esc_attr__( 'Show materials', '4wp-planner' ) . '">';
+			foreach ( $filters as $key => $filter ) {
+				echo '<button type="button" data-filter="' . esc_attr( $key ) . '" aria-pressed="' . ( '' === $key ? 'true' : 'false' ) . '">' . esc_html( $filter[0] ) . ' <span>' . (int) $filter[1] . '</span></button>';
+			}
+			echo '</div>';
+		}
+		echo '</div>';
 	}
 
 	/**
@@ -399,23 +475,24 @@ final class Swimlanes_Screen {
 	}
 
 	/**
-	 * @param array<string, mixed> $seo SEO state.
+	 * Google index of a material: the tooltip has its focus keywords, a click opens the card.
+	 *
+	 * @param array<string, mixed> $m Material.
 	 */
-	private static function index_text( array $seo ): string {
-		$none  = __( 'no data', '4wp-planner' );
-		$label = null === $seo['indexed'] ? __( 'Index not checked', '4wp-planner' ) : ( $seo['indexed'] ? __( 'Indexed', '4wp-planner' ) : __( 'Not indexed', '4wp-planner' ) );
-		return $label . ( $seo['indexed'] || '' === $seo['coverage'] ? '' : ': ' . $seo['coverage'] )
-			/* translators: %s: date */
-			. "\n" . sprintf( __( 'Sent to index: %s', '4wp-planner' ), '' !== $seo['sent'] ? self::date( $seo['sent'] ) : $none )
-			/* translators: %s: date */
-			. "\n" . sprintf( __( 'Google crawled: %s', '4wp-planner' ), '' !== $seo['crawled'] ? self::date( $seo['crawled'] ) : $none );
-	}
-
-	/**
-	 * @param array<string, mixed> $seo SEO state.
-	 */
-	private static function index_dot( array $seo, int $id ): string {
-		return self::plain_dot( null === $seo['indexed'] ? 'scheduled' : ( $seo['indexed'] ? 'good' : 'failed' ), self::index_text( $seo ), ' data-index-dot="' . $id . '"' );
+	private static function index_dot( array $m ): string {
+		$seo   = $m['seo'];
+		$lines = array( __( 'Focus keywords', '4wp-planner' ) );
+		foreach ( $m['keywords'] as $word ) {
+			$place   = 'found' === $word['state'] ? self::number( $word['now'] ) : ( 'absent' === $word['state'] ? __( 'not found', '4wp-planner' ) : '—' );
+			$lines[] = $word['phrase'] . ' · ' . $place;
+		}
+		if ( ! $m['keywords'] ) {
+			$lines[] = __( 'not set', '4wp-planner' );
+		}
+		// The index state is the last line: swimlanes.js replaces it after a check.
+		$label   = null === $seo['indexed'] ? __( 'Index not checked', '4wp-planner' ) : ( $seo['indexed'] ? __( 'Indexed', '4wp-planner' ) : __( 'Not indexed', '4wp-planner' ) );
+		$lines[] = $label . ( $seo['indexed'] || '' === $seo['coverage'] ? '' : ': ' . $seo['coverage'] );
+		return self::plain_dot( null === $seo['indexed'] ? 'scheduled' : ( $seo['indexed'] ? 'good' : 'failed' ), implode( "\n", $lines ), ' data-index-dot="' . (int) $m['id'] . '"' );
 	}
 
 	/**

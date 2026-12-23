@@ -27,18 +27,27 @@
 /* Board */
 .fwpp-sl-summary { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 12px 0; color: var(--sl-muted); }
 .fwpp-sl-summary strong { color: #1d2327; font-size: 16px; }
+.fwpp-sl-summary { align-items: center; }
+.fwpp-sl-filter { display: flex; margin: -4px 0 -4px auto; border: 1px solid var(--sl-line); border-radius: 4px; overflow: hidden; }
+.fwpp-sl-filter button { padding: 4px 12px; border: 0; border-left: 1px solid var(--sl-line); background: #fff; color: #1d2327; font-size: 12px; line-height: 20px; cursor: pointer; }
+.fwpp-sl-filter button:first-child { border-left: 0; }
+.fwpp-sl-filter button span { color: var(--sl-muted); }
+.fwpp-sl-filter button:hover { background: #f6f7f7; }
+.fwpp-sl-filter button[aria-pressed="true"] { background: #f0f6fc; color: var(--sl-blue); font-weight: 600; }
+.fwpp-sl-filter button:focus-visible { outline: 2px solid var(--sl-blue); outline-offset: -2px; }
 .fwpp-sl-scroll { position: relative; overflow-x: auto; padding: 8px 16px 16px; border: 1px solid var(--sl-line); border-radius: 4px; background: #fff; }
-.fwpp-sl-board { position: relative; width: 100%; min-width: 1280px; border-collapse: collapse; table-layout: fixed; }
+.fwpp-sl-board { position: relative; width: 100%; min-width: 1230px; border-collapse: collapse; table-layout: fixed; }
 .fwpp-sl-board th,
 .fwpp-sl-board td { padding: 0; font-weight: 400; text-align: center; vertical-align: middle; }
 .fwpp-sl-board thead th { padding: 10px 2px; color: #1d2327; font-size: 12px; font-weight: 600; }
+.fwpp-sl-board thead th[data-tip] { vertical-align: top; }
 .fwpp-sl-board thead th small { display: block; color: var(--sl-muted); font-weight: 400; }
 .fwpp-sl-board thead .fwpp-gaps__icon { display: block; margin-bottom: 4px; line-height: 0; }
 .fwpp-sl-board thead .dashicons { display: block; width: 18px; height: 18px; margin: 0 auto 4px; color: var(--sl-muted); font-size: 18px; }
 .fwpp-sl-board tbody tr { height: 34px; }
 .fwpp-sl-board tbody tr.is-day > * { border-top: 1px solid #f0f0f1; }
 .fwpp-sl-board .fwpp-sl-date { width: 64px; color: #1d2327; font-variant-numeric: tabular-nums; text-align: left; white-space: nowrap; }
-.fwpp-sl-board .fwpp-sl-source { width: 350px; text-align: left; }
+.fwpp-sl-board .fwpp-sl-source { width: 300px; text-align: left; }
 .fwpp-sl-board thead .fwpp-sl-source { padding-left: 24px; vertical-align: bottom; }
 .fwpp-sl-board .is-seo { width: 62px; }
 .fwpp-sl-board .fwpp-sl-words { width: 250px; padding-left: 16px; text-align: left; }
@@ -52,8 +61,36 @@
 .fwpp-sl-change { font-size: 11px; }
 .fwpp-sl-change.is-up { color: #007017; }
 .fwpp-sl-change.is-down { color: #b32d2e; }
-.fwpp-sl-board [data-tip],
+.fwpp-sl-board td [data-tip],
 .fwpp-sl-board [data-card] { cursor: pointer; }
+
+/* The row of platforms stays in view: with the page when the board fits, inside the board when it does not. */
+.fwpp-sl-board thead .fwpp-sl-words { padding-right: 32px; }
+.fwpp-sl-fold { position: absolute; top: 8px; right: 0; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--sl-muted); cursor: pointer; }
+.fwpp-sl-fold:hover { background: #f0f0f1; color: #1d2327; }
+.fwpp-sl-fold:focus-visible { outline: 2px solid var(--sl-blue); }
+.fwpp-sl-fold { z-index: 1; }
+.fwpp-sl-fold svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.is-folded .fwpp-sl-fold .is-frame { fill: currentColor; }
+.is-folded .fwpp-sl-fold .is-side,
+.is-folded .fwpp-sl-fold .is-arrow { stroke: #fff; }
+.is-folded .fwpp-sl-fold .is-arrow { transform: scaleX(-1); transform-origin: 9.5px 12px; }
+.fwpp-sl-scroll { max-height: calc(100vh - 72px); overflow: auto; padding-top: 0; }
+.fwpp-sl-board thead > tr > * { position: sticky; z-index: 5; top: 0; background: #fff; box-shadow: inset 0 -1px 0 var(--sl-line); }
+/* Folded: the platforms take the room of the hidden columns. */
+.fwpp-sl-scroll.is-folded .fwpp-sl-board { min-width: 898px; }
+.fwpp-sl-scroll.is-folded .fwpp-sl-position,
+.fwpp-sl-scroll.is-folded .fwpp-sl-head,
+.fwpp-sl-scroll.is-folded tbody .fwpp-sl-words > * { display: none; }
+.fwpp-sl-scroll.is-folded .fwpp-sl-words { width: 32px; padding: 0; }
+@media (min-width: 1530px) {
+	.fwpp-sl-scroll { max-height: none; overflow: visible; }
+	.fwpp-sl-board thead > tr > * { top: 32px; }
+}
+@media (min-width: 1200px) {
+	.fwpp-sl-scroll.is-folded { max-height: none; overflow: visible; }
+	.fwpp-sl-scroll.is-folded .fwpp-sl-board thead > tr > * { top: 32px; }
+}
 
 /* Lanes */
 .fwpp-sl-lane,
@@ -72,6 +109,16 @@
 .is-later .fwpp-sl-source > div { padding-left: 1px; }
 .is-later .fwpp-sl-source > div > a,
 .is-later .fwpp-sl-source b { color: var(--sl-muted); }
+.is-planned .fwpp-sl-source > div { padding-left: 1px; }
+.is-planned .fwpp-sl-source > div > a,
+.is-planned .fwpp-sl-source b,
+.is-planned .fwpp-sl-date,
+.is-planned .fwpp-sl-words { color: var(--sl-muted); }
+.fwpp-sl-board .fwpp-sl-today th { border-top: 1px solid var(--sl-blue); color: var(--sl-blue); font-size: 11px; font-weight: 600; text-align: left; }
+.fwpp-sl-board tbody .fwpp-sl-today { height: 26px; }
+.is-published-only .is-planned,
+.is-published-only .fwpp-sl-today,
+.is-planned-only tbody tr:not(.is-planned) { display: none; }
 .fwpp-sl-tools { display: none; flex: none; gap: 4px; margin-left: auto; }
 tr:hover .fwpp-sl-tools,
 tr:focus-within .fwpp-sl-tools { display: flex; }
@@ -129,6 +176,7 @@ tr:not(:hover, :focus-within) .fwpp-sl-tools + .fwpp-sl-in { margin-left: auto; 
 /* Tooltip: follows the pointer, stays after a click. Cards of materials are all of one size. */
 .fwpp-sl-tip { position: fixed; z-index: 100001; box-sizing: border-box; width: 260px; padding: 12px 14px; border: 1px solid #c3c4c7; border-radius: 6px; background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); color: #1d2327; font-size: 12px; line-height: 1.5; pointer-events: none; }
 .fwpp-sl-tip.is-card { display: flex; flex-direction: column; width: 380px; height: 476px; }
+.fwpp-sl-tip.is-name { width: auto; padding: 5px 10px; font-weight: 600; }
 .fwpp-sl-tip[hidden] { display: none; }
 .fwpp-sl-tip.is-pinned { border-color: #2271b1; pointer-events: auto; }
 .fwpp-sl-tip p,

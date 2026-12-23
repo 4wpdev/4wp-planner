@@ -18,6 +18,7 @@ final class Swimlane_Seo {
 	private const SUBMIT    = '\Forwp\SeoHelper\IndexSubmit\Module';
 	private const KEYWORDS  = '\Forwp\SeoHelper\SeoMeta\FocusKeyphrases';
 	private const POSITIONS = '\Forwp\SeoHelper\Positions\Repository';
+	private const TARGET    = '\Forwp\SeoHelper\Positions\Target';
 	private const GSC_ADMIN = '\Forwp\SeoHelper\Gsc\Admin';
 	private const GSC_DATA  = '\Forwp\SeoHelper\Gsc\Repository';
 	private const GSC_TERM  = '\Forwp\SeoHelper\Gsc\ReportPeriod';
@@ -25,6 +26,17 @@ final class Swimlane_Seo {
 
 	public static function available(): bool {
 		return class_exists( self::INDEXING ) && class_exists( self::HISTORY );
+	}
+
+	/**
+	 * A page of the live domain (Search Console property) as a page of this site: a local copy keeps live URLs in its fields.
+	 */
+	public static function site_url( string $url ): string {
+		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+		if ( '' === $host || wp_parse_url( home_url(), PHP_URL_HOST ) === $host || ! class_exists( self::TARGET ) || ! ( self::TARGET )::matches_url( $url ) ) {
+			return $url;
+		}
+		return home_url( (string) wp_parse_url( $url, PHP_URL_PATH ) );
 	}
 
 	/** Live check of the Google index from the card: 4WP SEO Helper → Search Console, published pages only. */
@@ -163,6 +175,15 @@ final class Swimlane_Seo {
 			) );
 		}
 		return array_values( $out );
+	}
+
+	/**
+	 * Place of a phrase from Positions, whether or not a record has it as the focus keyword.
+	 *
+	 * @return array{state: string, now: ?float, was: ?float, source: string, date: string}|null Null when it was never checked.
+	 */
+	public static function place( string $phrase ): ?array {
+		return class_exists( self::KEYWORDS ) ? self::checks()[ ( self::KEYWORDS )::normalize_key( $phrase ) ] ?? null : null;
 	}
 
 	/**

@@ -39,6 +39,10 @@ final class Plugin {
 		require_once FWPP_PATH . 'includes/class-playbook.php';
 		require_once FWPP_PATH . 'includes/class-swimlane-seo.php';
 		require_once FWPP_PATH . 'includes/class-swimlanes.php';
+		require_once FWPP_PATH . 'includes/class-campaign.php';
+		require_once FWPP_PATH . 'includes/class-campaign-dates.php';
+		require_once FWPP_PATH . 'includes/class-campaign-create.php';
+		require_once FWPP_PATH . 'includes/class-campaign-screen.php';
 		require_once FWPP_PATH . 'includes/class-swimlanes-screen.php';
 		require_once FWPP_PATH . 'includes/class-swimlane-fields.php';
 		require_once FWPP_PATH . 'includes/class-admin.php';
@@ -54,6 +58,8 @@ final class Plugin {
 		Publish_Plan::boot();
 		Playbook::boot();
 		Swimlanes::boot();
+		Campaign_Dates::boot();
+		Campaign_Create::boot();
 		Swimlane_Fields::boot();
 		Admin::boot();
 		add_action( 'admin_init', array( self::class, 'maybe_upgrade' ) );

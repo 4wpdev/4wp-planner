@@ -50,6 +50,9 @@ One screen per `fwpp_product` term. Time goes down, the site (source) is the fir
 - Order of the list: term meta `_fwpp_menu_order` (drag and drop or arrow keys on the handle). Without a place: last, by name. With a type filter the visible ones are shuffled between their own places.
 - Term type (`_fwpp_type`): `product` (default) / `course` / `series` / `group`.
 - A record belongs to a product by the product tag: the private `fwpp_product` term on the record itself. Also by term meta: `_fwpp_sl_main`, `_fwpp_sl_terms` (`taxonomy:slug`), modules of its courses, minus `_fwpp_sl_exclude` (hidden). Terms with the slug of the product are always added automatically, minus those turned off in `_fwpp_sl_skip_terms`.
+- Campaign: `Campaigns/<swimlane slug>/campaign.json` in publish-hub adds the tabs Plan, Materials, Clusters, Top 10 Goals (`Campaign`, `Campaign_Screen`). The file holds only the plan; statuses come from the records, positions from 4WP SEO Helper. No file, no tabs.
+- Plan dates (`Campaign_Dates`, POST `fwpp/v1/campaign/date`): one change updates the post date, `campaign.json`, `planned_at` in `meta.json` and `Date:` in the article. Development only (hub on disk, `FWPP_GAPS_FILE`); elsewhere the plan is read-only.
+- New material (`Campaign_Create`, POST `fwpp/v1/campaign/material`): folder with a stub and `meta.json` in the hub, a draft through the import of 4WP Drive, a line in `campaign.json`. Author, category and links are taken from a material of the same query. A failed step removes what was made.
 - The swimlane is view only. Materials are added on the "Add product" form and the product edit screen (hidden only on the latter) or by the tag in the "4WP Planner" box of a record (`Swimlane_Fields`).
 - Promoted page: post meta `_fwpp_promotes` = `default` or platform key => record id. Drawn as a solid line from a publication to the page, on hover. Not set: the video's `source_url` (4WP Social).
 - `Products::records( $term )` is the only source of "records of a term" (Swimlanes, Products, Overview).
@@ -83,6 +86,10 @@ includes/
   class-social-metrics.php  Goal metrics "Views · <platform>" from 4WP Social daily rows (read-only)
   class-swimlanes.php       Swimlane composition, state, forms
   class-swimlane-seo.php    SEO lanes (read-only)
+  class-campaign.php        Campaign of a swimlane from publish-hub
+  class-campaign-create.php New material from the plan
+  class-campaign-dates.php  Dates of planned materials
+  class-campaign-screen.php Campaign tabs
   class-swimlanes-screen.php Swimlane list, board, form
   class-rest-api.php        REST routes
   class-admin.php           Admin menu + screens
