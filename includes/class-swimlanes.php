@@ -387,29 +387,9 @@ final class Swimlanes {
 		self::load_posts( $ids );
 		foreach ( $ids as $one ) {
 			$post = get_post( $one );
-			if ( ! $post ) {
-				continue;
+			if ( $post ) {
+				$out[] = self::material( $post, $one === $main );
 			}
-			$type  = get_post_type_object( $post->post_type );
-			$out[] = array(
-				'id'        => $one,
-				'title'     => self::title( $one ),
-				'order'     => (int) $post->menu_order,
-				'type'      => $post->post_type,
-				'label'     => $type ? (string) $type->labels->singular_name : $post->post_type,
-				'plural'    => $type ? (string) $type->labels->name : $post->post_type,
-				'main'      => $one === $main,
-				'status'    => $post->post_status,
-				'date'      => 'publish' === $post->post_status || 'future' === $post->post_status ? (string) get_post_time( 'Y-m-d', false, $post ) : '',
-				'time'      => (string) get_post_time( 'H:i:s', false, $post ),
-				'url'       => (string) get_permalink( $one ),
-				'edit'      => (string) get_edit_post_link( $one, 'raw' ),
-				'platforms' => self::platform_states( $one ),
-				'promotes'  => self::promotes( $one ) + self::source( $one ),
-				'seo'       => Swimlane_Seo::state( $one, $post->post_type ),
-				'senders'   => Swimlane_Seo::senders( $one ),
-				'keywords'  => Swimlane_Seo::keywords( $one ),
-			);
 		}
 
 		usort(
@@ -419,6 +399,82 @@ final class Swimlanes {
 			}
 		);
 
+		return $out;
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private static function material( \WP_Post $post, bool $main = false ): array {
+		$type = get_post_type_object( $post->post_type );
+		return array(
+			'id'        => $post->ID,
+			'title'     => self::title( $post->ID ),
+			'order'     => (int) $post->menu_order,
+			'type'      => $post->post_type,
+			'label'     => $type ? (string) $type->labels->singular_name : $post->post_type,
+			'plural'    => $type ? (string) $type->labels->name : $post->post_type,
+			'main'      => $main,
+			'status'    => $post->post_status,
+			'date'      => 'publish' === $post->post_status || 'future' === $post->post_status ? (string) get_post_time( 'Y-m-d', false, $post ) : '',
+			'time'      => (string) get_post_time( 'H:i:s', false, $post ),
+			'url'       => (string) get_permalink( $post ),
+			'edit'      => (string) get_edit_post_link( $post->ID, 'raw' ),
+			'platforms' => self::platform_states( $post->ID ),
+			'promotes'  => self::promotes( $post->ID ) + self::source( $post->ID ),
+			'seo'       => Swimlane_Seo::state( $post->ID, $post->post_type ),
+			'senders'   => Swimlane_Seo::senders( $post->ID ),
+			'keywords'  => Swimlane_Seo::keywords( $post->ID ),
+		);
+	}
+
+	/**
+	 * Lessons of the modules on the board (LMS4WP: a module has its own term, lessons carry it).
+	 * They are a part of the module, not materials: the totals of the swimlane do not count them.
+	 *
+	 * @param array<int, array<string, mixed>> $materials Materials.
+	 * @return array<int, array<int, array<string, mixed>>> Module id => lessons in the order of the course.
+	 */
+	public static function lessons( array $materials ): array {
+		$modules = array();
+		foreach ( $materials as $m ) {
+			$term = 'lms_module' === $m['type'] ? (int) get_post_meta( $m['id'], '_lms4wp_module_term', true ) : 0;
+			if ( $term ) {
+				$modules[ $term ] = (int) $m['id'];
+			}
+		}
+		if ( ! $modules || ! post_type_exists( 'lms_lesson' ) || ! taxonomy_exists( 'lms_module_tax' ) ) {
+			return array();
+		}
+		$posts = get_posts(
+			array(
+				'post_type'      => 'lms_lesson',
+				'post_status'    => self::STATUSES,
+				'post__not_in'   => array_column( $materials, 'id' ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- Added to the swimlane by hand: already on the board.
+				'posts_per_page' => -1,
+				'orderby'        => array(
+					'menu_order' => 'ASC',
+					'ID'         => 'ASC',
+				),
+				'no_found_rows'  => true,
+				'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+					array(
+						'taxonomy' => 'lms_module_tax',
+						'terms'    => array_keys( $modules ),
+					),
+				),
+			)
+		);
+		$out   = array();
+		foreach ( $posts as $post ) {
+			$terms = get_the_terms( $post, 'lms_module_tax' );
+			foreach ( is_array( $terms ) ? $terms : array() as $term ) {
+				if ( isset( $modules[ $term->term_id ] ) ) {
+					$out[ $modules[ $term->term_id ] ][] = self::material( $post );
+					break;
+				}
+			}
+		}
 		return $out;
 	}
 

@@ -72,7 +72,7 @@ One screen per `fwpp_product` term. Time goes down, the site (source) is the fir
 - `/products` — GET list, POST create (`name`, `slug`, `type`, `description`, `page_url`, `wporg`, `github`; an existing slug = 409). Ability: `forwp-planner/create-product`
 - `/order` — POST `type` (project | plan), `ids`: sets `menu_order`; lists sort by it
 - `/swimlanes/search?q=&kind=record|term`
-- `/swimlanes/{id}/import` — POST `key` (`course|doc|post:<id>`): import one hub material of the swimlane and publish it by its date
+- `/swimlanes/{id}/import` — POST `key` (`course|doc|post:<id>`): import one hub material of the swimlane and publish it by its date; `update:<post>` — a published record takes the current hub text, its date, status and slug stay
 - `/swimlanes/order` — POST `ids` (capability `manage_categories`); the same order on the Products screen
 - `/insights`
 - `/meta`

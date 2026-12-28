@@ -4,6 +4,7 @@
  *
  * A future date = WordPress schedules the post, a past date = it goes live now, no date = nothing happens.
  * The board stays view only: this is a separate screen with a list to check before the run.
+ * Second table "Update published": live records of the swimlane take the current text and media of their hub package.
  *
  * @package ForWP\Planner
  */
@@ -233,7 +234,7 @@ final class Swimlane_Import {
 					'key' => array(
 						'type'     => 'string',
 						'required' => true,
-						'pattern'  => '^(course|doc|post):\d+$',
+						'pattern'  => '^(course|doc|post|update):\d+$',
 					),
 				),
 			)
@@ -251,6 +252,21 @@ final class Swimlane_Import {
 		$key  = (string) $request['key'];
 		if ( ! $term || ! self::available() ) {
 			return new WP_Error( 'fwpp_import_unavailable', __( 'Swimlane or 4WP Drive is not available.', '4wp-planner' ), array( 'status' => 404 ) );
+		}
+		if ( str_starts_with( $key, 'update:' ) ) {
+			$id = (int) substr( $key, 7 );
+			if ( ! isset( self::updates( $term )[ $id ] ) ) {
+				return new WP_Error( 'fwpp_import_gone', __( 'Nothing to update: it is not a published record of this swimlane with a hub package, or you cannot edit it.', '4wp-planner' ), array( 'status' => 409 ) );
+			}
+			if ( function_exists( 'set_time_limit' ) ) {
+				set_time_limit( 300 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Video files.
+			}
+			$result = self::run_update( $id );
+			if ( is_wp_error( $result ) ) {
+				$result->add_data( array( 'status' => 500 ) );
+				return $result;
+			}
+			return new WP_REST_Response( $result );
 		}
 		// The list is built again: only a material of this swimlane, with the date it has now.
 		$item = self::items( $term, str_starts_with( $key, 'course:' ) )[ $key ] ?? null;
@@ -370,6 +386,104 @@ final class Swimlane_Import {
 		);
 	}
 
+	/* ---------- Update published ---------- */
+
+	/**
+	 * Published records of the swimlane that have their own hub package. A course, its modules and lessons are not here:
+	 * the course is imported as a whole, with the dates of its lessons.
+	 *
+	 * @param WP_Term $term Swimlane.
+	 * @return array<int, array{title: string, type: string, imported: string, warning: string}>
+	 */
+	public static function updates( WP_Term $term ): array {
+		$out = array();
+		foreach ( Swimlanes::material_ids( $term->term_id ) as $id ) {
+			$id   = (int) $id;
+			$type = (string) get_post_type( $id );
+			if ( 'publish' !== get_post_status( $id ) || str_starts_with( $type, 'lms_' ) || '' === Reimporter::package_path( $id ) || ! current_user_can( 'edit_post', $id ) ) {
+				continue;
+			}
+			$package    = apply_filters( 'forwp_drive_package', null, $id );
+			$package    = is_array( $package ) ? $package : array();
+			$out[ $id ] = array(
+				'title'    => Swimlanes::title( $id ),
+				'type'     => $type,
+				'imported' => (string) ( $package['original']['imported_at'] ?? '' ),
+				'warning'  => self::overdue( $package ),
+			);
+		}
+		uasort( $out, static fn( array $a, array $b ): int => strcasecmp( $a['title'], $b['title'] ) );
+		return $out;
+	}
+
+	/**
+	 * Networks whose planned date has passed without a published link: after an import they may post at once.
+	 *
+	 * @param array<string, mixed> $package meta.json.
+	 */
+	private static function overdue( array $package ): string {
+		$late = array();
+		foreach ( (array) ( $package['platforms'] ?? array() ) as $name => $platform ) {
+			$date = is_array( $platform ) ? (string) ( $platform['scheduled_for'] ?? '' ) : '';
+			if ( self::has_day( $date ) && 'posted' !== ( $platform['status'] ?? '' ) && empty( $platform['url'] ) && (int) strtotime( $date ) <= time() ) {
+				$late[] = (string) $name;
+			}
+		}
+		/* translators: %s: networks */
+		return $late ? sprintf( __( 'The date has passed, may go out at once: %s', '4wp-planner' ), implode( ', ', $late ) ) : '';
+	}
+
+	/**
+	 * Current hub text and media for a live record. Its date, status and slug stay: a future "Date" in the hub file
+	 * would otherwise take the record off the site until that day.
+	 *
+	 * @param int $id Record.
+	 * @return array{status: string, message: string, edit: string}|WP_Error
+	 */
+	private static function run_update( int $id ) {
+		$keep = static function ( $postarr, $metadata = array(), $post_id = 0 ) use ( $id ) {
+			if ( is_array( $postarr ) && $id === (int) ( $post_id ? $post_id : ( $postarr['ID'] ?? 0 ) ) ) {
+				unset( $postarr['post_date'], $postarr['post_date_gmt'], $postarr['edit_date'], $postarr['post_status'] );
+			}
+			return $postarr;
+		};
+		add_filter( 'forwp_drive_import_update_postarr', $keep, 999, 3 );
+		$result = ( new Reimporter() )->run( $id );
+		remove_filter( 'forwp_drive_import_update_postarr', $keep, 999 );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return array(
+			'status'  => (string) get_post_status( $id ),
+			'message' => trim( __( 'Updated from the hub', '4wp-planner' ) . '. ' . $result['warning'] ),
+			'edit'    => (string) get_edit_post_link( $id, 'raw' ),
+		);
+	}
+
+	private static function render_updates( WP_Term $term ): void {
+		$rows = self::updates( $term );
+		if ( ! $rows ) {
+			return;
+		}
+		echo '<h2>' . esc_html__( 'Update published', '4wp-planner' ) . '</h2>';
+		echo '<p class="description">' . esc_html__( 'Live records of this swimlane. Text, SEO and media are replaced with the hub version; edits made on the site stay only in revisions. Date, status and address do not change.', '4wp-planner' ) . '</p>';
+		echo '<table class="wp-list-table widefat striped fwpp-imp" data-update="1"><thead><tr><td class="check-column"><input type="checkbox" class="fwpp-imp-all" aria-label="' . esc_attr__( 'Select all', '4wp-planner' ) . '"></td>';
+		foreach ( array( __( 'Material', '4wp-planner' ), __( 'Type', '4wp-planner' ), __( 'Last import', '4wp-planner' ), __( 'What happens', '4wp-planner' ) ) as $head ) {
+			echo '<th scope="col">' . esc_html( $head ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		foreach ( $rows as $id => $row ) {
+			$object = get_post_type_object( $row['type'] );
+			$time   = '' !== $row['imported'] ? (int) strtotime( $row['imported'] ) : 0;
+			/* translators: %s: title */
+			$label = sprintf( __( 'Select %s', '4wp-planner' ), $row['title'] );
+			echo '<tr data-key="update:' . (int) $id . '"><th scope="row" class="check-column"><input type="checkbox" class="fwpp-imp-one" aria-label="' . esc_attr( $label ) . '"></th>';
+			echo '<td><strong>' . esc_html( $row['title'] ) . '</strong></td><td>' . esc_html( $object ? (string) $object->labels->singular_name : $row['type'] ) . '</td>';
+			echo '<td>' . esc_html( $time ? wp_date( 'd.m.Y H:i', $time ) : '—' ) . '</td><td class="fwpp-imp-state">' . esc_html( trim( __( 'Text, SEO and media will be replaced.', '4wp-planner' ) . ' ' . $row['warning'] ) ) . '</td></tr>';
+		}
+		echo '</tbody></table><p><button type="button" class="button button-primary fwpp-imp-run"></button> <span class="fwpp-imp-total" role="status"></span></p>';
+	}
+
 	/* ---------- Screen ---------- */
 
 	private static function state( string $status, string $date ): string {
@@ -405,6 +519,8 @@ final class Swimlane_Import {
 				'failed'  => __( 'Request failed', '4wp-planner' ),
 				/* translators: 1: scheduled, 2: live now */
 				'button'  => __( 'Import and publish by date: %1$d scheduled, %2$d live now', '4wp-planner' ),
+				/* translators: 1: number of records */
+				'update'  => __( 'Update selected: %1$d', '4wp-planner' ),
 				'nothing' => __( 'Nothing selected', '4wp-planner' ),
 				/* translators: 1: done, 2: failed */
 				'done'    => __( 'Done: %1$d, failed: %2$d', '4wp-planner' ),
@@ -427,6 +543,7 @@ final class Swimlane_Import {
 		$items = self::items( $term );
 		if ( ! $items ) {
 			echo '<div class="fwpp-panel"><p>' . esc_html__( 'Nothing to import: everything of this swimlane is on the site.', '4wp-planner' ) . '</p></div>';
+			self::render_updates( $term );
 			return;
 		}
 
@@ -463,6 +580,7 @@ final class Swimlane_Import {
 		}
 		echo '</tbody></table>';
 		echo '<p><button type="button" class="button button-primary fwpp-imp-run"></button> <span class="fwpp-imp-total" role="status"></span></p>';
+		self::render_updates( $term );
 	}
 
 	private static function when( string $date ): string {

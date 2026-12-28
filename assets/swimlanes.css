@@ -70,6 +70,17 @@
 .fwpp-sl-fold:hover { background: #f0f0f1; color: #1d2327; }
 .fwpp-sl-fold:focus-visible { outline: 2px solid var(--sl-blue); }
 .fwpp-sl-fold { z-index: 1; }
+.fwpp-sl-recheck { position: absolute; z-index: 1; top: 8px; right: 32px; display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--sl-muted); font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.fwpp-sl-recheck[hidden],
+.is-folded .fwpp-sl-recheck { display: none; }
+.fwpp-sl-recheck:hover { background: #f0f0f1; color: #1d2327; }
+.fwpp-sl-recheck:focus-visible { outline: 2px solid var(--sl-blue); }
+.fwpp-sl-recheck[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.fwpp-sl-recheck.is-busy[aria-disabled="true"] { opacity: 1; cursor: wait; }
+.fwpp-sl-recheck svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fwpp-sl-recheck.is-busy svg { animation: fwpp-sl-turn 1s linear infinite; }
+@keyframes fwpp-sl-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fwpp-sl-recheck.is-busy svg { animation: none; } }
 .fwpp-sl-fold svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .is-folded .fwpp-sl-fold .is-frame { fill: currentColor; }
 .is-folded .fwpp-sl-fold .is-side,
@@ -106,10 +117,27 @@
 .fwpp-sl-source > div > a { overflow: hidden; min-width: 0; color: #1d2327; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .fwpp-sl-source > div > a:hover { color: var(--sl-blue); }
 .fwpp-sl-source b { font-weight: 600; }
-.is-later .fwpp-sl-source > div { padding-left: 1px; }
-.is-later .fwpp-sl-source > div > a,
-.is-later .fwpp-sl-source b { color: var(--sl-muted); }
-.is-planned .fwpp-sl-source > div { padding-left: 1px; }
+/* A repost is a step to the right of the materials: small dot, its own icon, no bold. */
+.is-later .fwpp-sl-source > div { padding-left: 3px; }
+.is-later .fwpp-sl-source .dashicons { margin-left: 27px; }
+.is-later .fwpp-sl-source > div > a { color: var(--sl-muted); font-size: 12px; }
+.is-later .fwpp-sl-source b { color: var(--sl-muted); font-weight: 400; }
+.is-later .fwpp-sl-source b::after { content: ":"; }
+/* Lessons: one step under their module, opened by its button. */
+.is-lesson .fwpp-sl-source > div { padding-left: 3px; }
+.is-lesson .fwpp-sl-source .fwpp-sl-dot.is-echo { margin-left: -2px; }
+.is-lesson .fwpp-sl-source .dashicons { margin-left: 27px; }
+.is-lesson .fwpp-sl-source > div > a { font-size: 12px; }
+.is-lesson .fwpp-sl-source small { flex: none; margin-left: auto; color: var(--sl-muted); }
+.fwpp-sl-kids { flex: none; margin-left: auto; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: var(--sl-blue); font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.fwpp-sl-kids::before { content: "▸ "; }
+.fwpp-sl-kids[aria-expanded="true"]::before { content: "▾ "; }
+.fwpp-sl-kids:hover { background: #f0f6fc; }
+.fwpp-sl-kids:focus-visible { outline: 2px solid var(--sl-blue); }
+.fwpp-sl-kids + .fwpp-sl-in,
+tr:hover .fwpp-sl-tools + .fwpp-sl-kids,
+tr:focus-within .fwpp-sl-tools + .fwpp-sl-kids { margin-left: 0; }
+.is-planned.is-origin .fwpp-sl-source > div { padding-left: 1px; }
 .is-planned .fwpp-sl-source > div > a,
 .is-planned .fwpp-sl-source b,
 .is-planned .fwpp-sl-date,
@@ -150,6 +178,8 @@ tr:not(:hover, :focus-within) .fwpp-sl-tools + .fwpp-sl-in { margin-left: auto; 
 .fwpp-sl-board .fwpp-sl-lane .fwpp-sl-dot::after { content: ""; position: absolute; inset: -9px; }
 .fwpp-sl-dot.is-site { width: 13px; height: 13px; background: var(--sl-blue); }
 .fwpp-sl-dot.is-echo { border-color: #a7aaad; }
+.fwpp-sl-dot.is-lesson { width: 7px; height: 7px; background: var(--sl-blue); }
+.fwpp-sl-dot.is-repost { width: 7px; height: 7px; border-color: #a7aaad; background: #a7aaad; }
 .fwpp-sl-dot.is-published { background: var(--sl-blue); }
 .fwpp-sl-dot.is-scheduled { border-color: #a7aaad; }
 .fwpp-sl-dot.is-waiting { border-color: #dba617; }
@@ -176,7 +206,7 @@ tr:not(:hover, :focus-within) .fwpp-sl-tools + .fwpp-sl-in { margin-left: auto; 
 /* Tooltip: follows the pointer, stays after a click. Cards of materials are all of one size. */
 .fwpp-sl-tip { position: fixed; z-index: 100001; box-sizing: border-box; width: 260px; padding: 12px 14px; border: 1px solid #c3c4c7; border-radius: 6px; background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); color: #1d2327; font-size: 12px; line-height: 1.5; pointer-events: none; }
 .fwpp-sl-tip.is-card { display: flex; flex-direction: column; width: 380px; height: 476px; }
-.fwpp-sl-tip.is-name { width: auto; padding: 5px 10px; font-weight: 600; }
+.fwpp-sl-tip.is-name { width: auto; white-space: pre-line; padding: 5px 10px; font-weight: 600; }
 .fwpp-sl-tip[hidden] { display: none; }
 .fwpp-sl-tip.is-pinned { border-color: #2271b1; pointer-events: auto; }
 .fwpp-sl-tip p,

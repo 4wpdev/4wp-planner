@@ -175,8 +175,9 @@
 			var id = el.dataset.card || ( pinned === el && el.dataset.indexDot );
 			tip.textContent = '';
 			tip.classList.toggle( 'is-card', !! id );
-			tip.classList.toggle( 'is-name', 'TH' === el.tagName );
-			if ( 'TH' === el.tagName ) {
+			var head = !! el.closest( 'thead' );
+			tip.classList.toggle( 'is-name', head );
+			if ( head ) {
 				tip.textContent = el.dataset.tip;
 				return;
 			}
@@ -371,7 +372,7 @@
 				} );
 				if ( 'error' === state ) {
 					wp.a11y.speak( text, 'assertive' );
-					return;
+					return state;
 				}
 				all( '[data-crawled-of="' + id + '"]', function ( el ) {
 					el.textContent = day( crawled );
@@ -386,12 +387,13 @@
 					el.setAttribute( 'aria-label', el.dataset.tip );
 				} );
 				wp.a11y.speak( text, 'polite' );
+				return state;
 			};
 			all( '[data-check="' + id + '"]', function ( el ) {
 				el.disabled = true;
 				el.classList.add( 'is-busy' );
 			} );
-			window.fetch( fwppSwimlanes.check + ( fwppSwimlanes.check.indexOf( '?' ) < 0 ? '?' : '&' ) + 'inspect=1&post_id=' + Number( id ), {
+			return window.fetch( fwppSwimlanes.check + ( fwppSwimlanes.check.indexOf( '?' ) < 0 ? '?' : '&' ) + 'inspect=1&post_id=' + Number( id ), {
 				headers: { 'X-WP-Nonce': fwppSwimlanes.nonce }
 			} ).then( function ( res ) {
 				return res.json();
@@ -399,15 +401,114 @@
 				var found = data.inspect || {};
 				var text = ( found.coverage || '' ) + ' ' + ( found.verdict || '' );
 				if ( ! data.ready || ( found.error && ! found.coverage && ! found.verdict ) ) {
-					done( 'error', found.error || data.message || fwppSwimlanes.noCheck, '' );
-					return;
+					return done( 'error', found.error || data.message || fwppSwimlanes.noCheck, '' );
 				}
 				var state = ! text.trim() ? 'scheduled' : ( /indexed/i.test( text ) && ! /not indexed|excluded/i.test( text ) ? 'good' : 'failed' );
-				done( state, fwppSwimlanes.index[ state ] + ( 'failed' === state && found.coverage ? ': ' + found.coverage : '' ), found.lastCrawl );
+				return done( state, fwppSwimlanes.index[ state ] + ( 'failed' === state && found.coverage ? ': ' + found.coverage : '' ), found.lastCrawl );
 			} ).catch( function () {
-				done( 'error', fwppSwimlanes.noCheck, '' );
+				return done( 'error', fwppSwimlanes.noCheck, '' );
 			} );
 		};
+
+		// The same check for every page that is not indexed or not checked yet, one after another.
+		var recheck = board.querySelector( '.fwpp-sl-recheck' );
+		if ( recheck ) {
+			var waiting = function () {
+				var found = {};
+				board.querySelectorAll( '[data-index-dot]:not(.is-good)' ).forEach( function ( dot ) {
+					var button = document.querySelector( '[data-check="' + dot.dataset.indexDot + '"]' );
+					// Lessons take part only while they are open.
+					if ( button && ! dot.closest( 'tr' ).hidden ) {
+						found[ dot.dataset.indexDot ] = button;
+					}
+				} );
+				return Object.keys( found ).map( function ( id ) {
+					return found[ id ];
+				} );
+			};
+			var label = function ( count, text ) {
+				recheck.querySelector( 'span' ).textContent = count;
+				recheck.dataset.tip = text;
+				recheck.setAttribute( 'aria-label', text );
+				if ( ! pinned && ! tip.hidden && recheck.matches( ':hover' ) ) {
+					open( recheck );
+				}
+			};
+			var ready = function ( note ) {
+				var count = waiting().length;
+				label( count, ( note ? note + '\n' : '' ) + fwppSwimlanes.recheck.replace( '%d', count ) );
+				// Not "disabled": the tooltip with the result has to work.
+				recheck.setAttribute( 'aria-disabled', String( ! count ) );
+				return count;
+			};
+			recheck.hidden = ! ready( '' );
+			recheck.addEventListener( 'click', function () {
+				if ( 'true' === recheck.getAttribute( 'aria-disabled' ) ) {
+					return;
+				}
+				var queue = waiting();
+				var total = queue.length;
+				var good = 0;
+				var bad = 0;
+				recheck.setAttribute( 'aria-disabled', 'true' );
+				recheck.classList.add( 'is-busy' );
+				var next = function () {
+					var at = total - queue.length;
+					var button = queue.shift();
+					if ( ! button ) {
+						var note = fwppSwimlanes.checked.replace( '%1$d', total - bad ).replace( '%2$d', good ).replace( '%3$d', bad );
+						recheck.classList.remove( 'is-busy' );
+						ready( note );
+						wp.a11y.speak( note, 'polite' );
+						return;
+					}
+					label( ( at + 1 ) + '/' + total, fwppSwimlanes.checking.replace( '%1$d', at + 1 ).replace( '%2$d', total ) );
+					check( button ).then( function ( state ) {
+						good += 'good' === state ? 1 : 0;
+						bad += 'error' === state ? 1 : 0;
+						next();
+					} );
+				};
+				next();
+			} );
+		}
+
+		// Lessons of a module: closed at first, the open ones are remembered in this browser.
+		var kids = board.querySelectorAll( '.fwpp-sl-kids' );
+		var opened = [];
+		var setKids = function () {
+			board.querySelectorAll( 'tr[data-kid-of]' ).forEach( function ( row ) {
+				row.hidden = opened.indexOf( row.dataset.kidOf ) < 0;
+			} );
+			kids.forEach( function ( button ) {
+				button.setAttribute( 'aria-expanded', String( button.dataset.kids.split( ',' ).every( function ( id ) {
+					return opened.indexOf( id ) >= 0;
+				} ) ) );
+			} );
+			if ( recheck && ! recheck.classList.contains( 'is-busy' ) ) {
+				recheck.hidden = ! ready( '' );
+			}
+			drawPaths();
+		};
+		kids.forEach( function ( button ) {
+			button.addEventListener( 'click', function () {
+				var ids = button.dataset.kids.split( ',' );
+				var close = 'true' === button.getAttribute( 'aria-expanded' );
+				opened = opened.filter( function ( id ) {
+					return ids.indexOf( id ) < 0;
+				} ).concat( close ? [] : ids );
+				setKids();
+				try {
+					window.localStorage.setItem( 'fwppSwimlaneLessons', opened.join( ',' ) );
+				} catch ( err ) {} // Storage may be off: the buttons still work.
+			} );
+		} );
+		if ( kids.length ) {
+			try {
+				opened = ( window.localStorage.getItem( 'fwppSwimlaneLessons' ) || '' ).split( ',' ).filter( Boolean );
+			} catch ( err ) {}
+			setKids();
+		}
 
 		// A click pins; the page opens from the tooltip or with Ctrl / Cmd + click.
 		document.addEventListener( 'click', function ( e ) {
