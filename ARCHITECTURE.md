@@ -51,6 +51,7 @@ One screen per `fwpp_product` term. Time goes down, the site (source) is the fir
 - Term type (`_fwpp_type`): `product` (default) / `course` / `series` / `group`.
 - A record belongs to a product by the product tag: the private `fwpp_product` term on the record itself. Also by term meta: `_fwpp_sl_main`, `_fwpp_sl_terms` (`taxonomy:slug`), modules of its courses, minus `_fwpp_sl_exclude` (hidden). Terms with the slug of the product are always added automatically, minus those turned off in `_fwpp_sl_skip_terms`.
 - Campaign: `Campaigns/<swimlane slug>/campaign.json` in publish-hub adds the tabs Plan, Materials, Clusters, Top 10 Goals (`Campaign`, `Campaign_Screen`). The file holds only the plan; statuses come from the records, positions from 4WP SEO Helper. No file, no tabs.
+- Platforms of planned materials: `platforms` in `campaign.json` (`{"post": [...], "video": [...]}`, or a list on one material) draws "Planned" dots on the timeline. View only: 4WP Social is not touched.
 - Plan dates (`Campaign_Dates`, POST `fwpp/v1/campaign/date`): one change updates the post date, `campaign.json`, `planned_at` in `meta.json` and `Date:` in the article. Development only (hub on disk, `FWPP_GAPS_FILE`); elsewhere the plan is read-only.
 - New material (`Campaign_Create`, POST `fwpp/v1/campaign/material`): folder with a stub and `meta.json` in the hub, a draft through the import of 4WP Drive, a line in `campaign.json`. Author, category and links are taken from a material of the same query. A failed step removes what was made.
 - The swimlane is view only. Materials are added on the "Add product" form and the product edit screen (hidden only on the latter) or by the tag in the "4WP Planner" box of a record (`Swimlane_Fields`).
@@ -71,6 +72,7 @@ One screen per `fwpp_product` term. Time goes down, the site (source) is the fir
 - `/products` — GET list, POST create (`name`, `slug`, `type`, `description`, `page_url`, `wporg`, `github`; an existing slug = 409). Ability: `forwp-planner/create-product`
 - `/order` — POST `type` (project | plan), `ids`: sets `menu_order`; lists sort by it
 - `/swimlanes/search?q=&kind=record|term`
+- `/swimlanes/{id}/import` — POST `key` (`course|doc|post:<id>`): import one hub material of the swimlane and publish it by its date
 - `/swimlanes/order` — POST `ids` (capability `manage_categories`); the same order on the Products screen
 - `/insights`
 - `/meta`
@@ -91,6 +93,7 @@ includes/
   class-campaign-dates.php  Dates of planned materials
   class-campaign-screen.php Campaign tabs
   class-swimlanes-screen.php Swimlane list, board, form
+  class-swimlane-import.php Group import from the hub, publishing by date
   class-rest-api.php        REST routes
   class-admin.php           Admin menu + screens
   class-plugin.php          Bootstrap, activation seed

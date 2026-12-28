@@ -157,6 +157,35 @@ final class Campaign {
 	}
 
 	/**
+	 * Platforms a planned material will go to: its own list, otherwise the list of its type.
+	 * Only a plan for the board: nothing is written to 4WP Social and nothing is sent.
+	 *
+	 * @param array<string, mixed> $data Campaign.
+	 * @param int                  $id   Record.
+	 * @param string               $type Post type.
+	 * @param string               $date Y-m-d.
+	 * @return array<string, array{state: string, date: string, url: string, posts: array<int, mixed>}>
+	 */
+	public static function planned_platforms( array $data, int $id, string $type, string $date ): array {
+		$list = (array) ( $data['platforms'][ $type ] ?? array() );
+		foreach ( $data['materials'] as $material ) {
+			if ( isset( $material['platforms'] ) && self::record( (string) $material['slug'] )['id'] === $id ) {
+				$list = (array) $material['platforms'];
+				break;
+			}
+		}
+		return array_fill_keys(
+			array_map( 'strval', $list ),
+			array(
+				'state' => 'scheduled',
+				'date'  => $date,
+				'url'   => '',
+				'posts' => array(),
+			)
+		);
+	}
+
+	/**
 	 * Records that answer a query: a new material of the plan or existing pages.
 	 *
 	 * @param array<string, mixed> $data Campaign.

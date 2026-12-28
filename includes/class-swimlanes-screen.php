@@ -58,6 +58,9 @@ final class Swimlanes_Screen {
 			)
 		);
 		self::enqueue_campaign();
+		if ( Swimlane_Import::is_view() ) {
+			Swimlane_Import::enqueue();
+		}
 	}
 
 	/** Editing of the plan: only where the hub is on disk. */
@@ -86,7 +89,9 @@ final class Swimlanes_Screen {
 		$term = $id ? Swimlanes::get( $id ) : null;
 
 		echo '<div class="wrap fwpp-wrap fwpp-sl">';
-		if ( $term ) {
+		if ( $term && Swimlane_Import::is_view() ) {
+			Swimlane_Import::render( $term );
+		} elseif ( $term ) {
 			self::single( $term );
 		} else {
 			if ( $id ) {
@@ -183,6 +188,9 @@ final class Swimlanes_Screen {
 		if ( $can_edit ) {
 			echo '<a class="page-title-action" href="' . esc_url( (string) get_edit_term_link( $term, Products::TAXONOMY, Post_Types::ITEM ) ) . '">' . esc_html__( 'Edit product', '4wp-planner' ) . '</a>';
 		}
+		if ( Swimlane_Import::available() && Swimlane_Import::can() ) {
+			echo ' <a class="page-title-action" href="' . esc_url( Swimlane_Import::url( $term->term_id ) ) . '">' . esc_html__( 'Import from hub', '4wp-planner' ) . '</a>';
+		}
 		echo '<hr class="wp-header-end">';
 		if ( '' !== $term->description ) {
 			echo '<p class="description">' . esc_html( $term->description ) . '</p>';
@@ -196,9 +204,10 @@ final class Swimlanes_Screen {
 				if ( isset( $dates[ $m['id'] ] ) ) {
 					// Not on the site: the date is from the plan, there is nothing to send to search engines.
 					$planned[] = array(
-						'date'    => $dates[ $m['id'] ],
-						'senders' => array(),
-						'planned' => true,
+						'date'      => $dates[ $m['id'] ],
+						'senders'   => array(),
+						'planned'   => true,
+						'platforms' => $m['platforms'] + Campaign::planned_platforms( $campaign, $m['id'], $m['type'], $dates[ $m['id'] ] ),
 					) + $m;
 				} else {
 					$live[] = $m;
@@ -237,10 +246,10 @@ final class Swimlanes_Screen {
 	 * @param bool                             $carded    Platform totals are already on the campaign card.
 	 */
 	private static function board( array $materials, array $planned, bool $carded ): void {
-		$coverage = Swimlanes::coverage( $materials );
+		$all      = array_merge( $materials, $planned );
+		$coverage = Swimlanes::coverage( $all );
 		$labels   = array_intersect_key( Swimlanes::platforms(), $coverage );
 		$icons    = Gaps::icons( array_keys( $coverage ) );
-		$all      = array_merge( $materials, $planned );
 		$types    = Gaps::type_icons( array_unique( array_column( $all, 'type' ) ) );
 		$seo      = Swimlane_Seo::available();
 		$keys     = array_keys( $labels );

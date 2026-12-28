@@ -136,3 +136,7 @@
 .fwpp-cp-goals details summary { color: var(--sl-muted); cursor: pointer; }
 .fwpp-cp-goals details ol { margin: 6px 0 0 18px; }
 .fwpp-cp-goals details li { margin: 0 0 2px; }
+
+/* Import from hub */
+.fwpp-imp-lesson td { color: #50575e; }
+.fwpp-imp td:nth-child(4) { white-space: nowrap; }
