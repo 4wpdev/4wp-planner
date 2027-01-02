@@ -188,7 +188,7 @@ final class Admin {
 
 	public static function render_projects(): void {
 		self::wrap_start( __( 'Projects', '4wp-planner' ) );
-		echo '<p class="description">' . esc_html__( 'Workspaces: 4wp.dev, clients, internal initiatives.', '4wp-planner' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Workspaces: own sites, clients, internal initiatives.', '4wp-planner' ) . '</p>';
 		echo '<div id="fwpp-projects" class="fwpp-panel">' . self::skeleton( 'rows', 4 ) . '</div>';
 		self::wrap_end();
 	}

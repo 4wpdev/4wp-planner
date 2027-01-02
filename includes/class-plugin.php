@@ -155,20 +155,20 @@ final class Plugin {
 		require_once FWPP_PATH . 'includes/class-item-meta.php';
 		require_once FWPP_PATH . 'includes/class-series-stats.php';
 		Post_Types::register();
-		$this->maybe_seed_demo();
+		$this->maybe_seed();
 	}
 
-	private function maybe_seed_demo(): void {
+	private function maybe_seed(): void {
 		if ( get_option( 'fwpp_seeded' ) ) {
 			return;
 		}
 
+		$name       = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		$project_id = wp_insert_post(
 			array(
-				'post_type'    => Post_Types::PROJECT,
-				'post_status'  => 'publish',
-				'post_title'   => '4wp.dev',
-				'post_content' => 'Plugins, articles, releases, and marketing for 4wp.dev.',
+				'post_type'   => Post_Types::PROJECT,
+				'post_status' => 'publish',
+				'post_title'  => '' !== $name ? $name : (string) wp_parse_url( home_url(), PHP_URL_HOST ),
 			),
 			true
 		);
@@ -181,10 +181,9 @@ final class Plugin {
 
 		$plan_id = wp_insert_post(
 			array(
-				'post_type'    => Post_Types::PLAN,
-				'post_status'  => 'publish',
-				'post_title'   => 'Week ' . gmdate( 'W, Y' ),
-				'post_content' => 'Current weekly plan for 4wp.dev.',
+				'post_type'   => Post_Types::PLAN,
+				'post_status' => 'publish',
+				'post_title'  => 'Week ' . gmdate( 'W, Y' ),
 			),
 			true
 		);
@@ -197,57 +196,6 @@ final class Plugin {
 					'period'     => 'weekly',
 					'start_date' => $week_start,
 					'status'     => 'active',
-				)
-			);
-		}
-
-		$tomorrow = gmdate( 'Y-m-d', strtotime( '+1 day' ) );
-
-		$items = array(
-			array(
-				'title'  => 'Style Switcher — Playground demo check',
-				'type'   => 'plugin-release',
-				'status' => 'in-progress',
-				'date'   => gmdate( 'Y-m-d' ),
-			),
-			array(
-				'title'  => 'Article: FSE style variations overview',
-				'type'   => 'article',
-				'status' => 'planned',
-				'date'   => $tomorrow,
-			),
-			array(
-				'title'     => 'LinkedIn: announce Style Switcher 0.2.2',
-				'type'      => 'social-post',
-				'status'    => 'idea',
-				'date'      => $tomorrow,
-				'platforms' => array( 'linkedin' ),
-			),
-		);
-
-		foreach ( $items as $item ) {
-			$id = wp_insert_post(
-				array(
-					'post_type'   => Post_Types::ITEM,
-					'post_status' => 'publish',
-					'post_title'  => $item['title'],
-				),
-				true
-			);
-
-			if ( is_wp_error( $id ) || ! $id ) {
-				continue;
-			}
-
-			Item_Meta::update(
-				$id,
-				array(
-					'project_id' => (int) $project_id,
-					'plan_id'    => is_wp_error( $plan_id ) ? 0 : (int) $plan_id,
-					'type'       => $item['type'],
-					'status'     => $item['status'],
-					'due_date'   => $item['date'],
-					'platforms'  => $item['platforms'] ?? array(),
 				)
 			);
 		}

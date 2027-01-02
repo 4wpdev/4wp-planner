@@ -169,9 +169,9 @@ final class Products {
 
 	private static function fields(): array {
 		return array(
-			'fwpp_page_url' => array( __( 'Product page URL', '4wp-planner' ), 'https://4wp.dev/plugin/…' ),
-			'fwpp_wporg'    => array( __( 'WordPress.org slug', '4wp-planner' ), '4wp-faq' ),
-			'fwpp_github'   => array( __( 'GitHub repository URL', '4wp-planner' ), 'https://github.com/4wpdev/…' ),
+			'fwpp_page_url' => array( __( 'Product page URL', '4wp-planner' ), 'https://example.com/product/…' ),
+			'fwpp_wporg'    => array( __( 'WordPress.org slug', '4wp-planner' ), 'plugin-slug' ),
+			'fwpp_github'   => array( __( 'GitHub repository URL', '4wp-planner' ), 'https://github.com/owner/repository' ),
 		);
 	}
 
